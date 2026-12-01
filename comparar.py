@@ -26,7 +26,7 @@ import pandas as pd
 from sacrebleu.metrics import CHRF
 
 import config
-from cadena import traducir_en_cadena
+from cadena import completar_cadena, traducir_en_cadena
 from evaluar import leer_frases
 
 UMBRAL_REPORTE = 0.75
@@ -86,7 +86,7 @@ def comparar(
     if any(VARIANTES[n]["adaptador"] == "v2" for n in nombres) and "v2" not in getattr(traductor, "adaptadores_extra", []):
         if not traductor.agregar_adaptador("v2", config.RUTA_ADAPTADOR_LATIN_V2):
             raise SystemExit("Las variantes 'v2' necesitan adaptador_latin_v2/ (entrénalo con afinar_v2).")
-    cadena = config.CADENA_POR_DEFECTO
+    cadena = completar_cadena(config.CADENA_POR_DEFECTO)
     chrf = CHRF()
     filas = []
 

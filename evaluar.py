@@ -22,8 +22,8 @@ import pandas as pd
 from sacrebleu.metrics import CHRF
 
 import config
-from cadena import traducir_en_cadena
-from modelos import Traductor, Verificador
+from cadena import completar_cadena, traducir_en_cadena
+from modelos import Traductor, Verificador, con_pivote, crear_traductor
 
 MODOS = {
     "ingenua": {"num_candidatos": 1, "corregir_deriva": False},
@@ -56,7 +56,7 @@ def evaluar(
     """Si ya hay modelos cargados (p. ej. en el notebook de Colab) se pasan
     aquí para no cargarlos dos veces en la GPU. Con ruta_frases se evalúa
     otro archivo (relativo a la carpeta del proyecto, p. ej. frases_complejas.txt)."""
-    cadena = cadena or config.CADENA_POR_DEFECTO
+    cadena = completar_cadena(cadena or config.CADENA_POR_DEFECTO)
     ruta_frases = Path(ruta_frases)
     if not ruta_frases.is_absolute():
         ruta_frases = config.RAIZ / ruta_frases
@@ -64,7 +64,7 @@ def evaluar(
     ruta_resultados, ruta_resumen, ruta_grafica = _rutas_salida(ruta_frases)
     config.RUTA_SALIDAS.mkdir(parents=True, exist_ok=True)
 
-    traductor = traductor or Traductor()
+    traductor = con_pivote(traductor or crear_traductor())
     verificador = verificador or Verificador()
     chrf = CHRF()
     filas = []

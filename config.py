@@ -1,5 +1,5 @@
 """
-Configuración central del traductor en cadena español -> latín / coreano / hindi.
+Configuración central del traductor en cadena español -> portugués / japonés / coreano / hindi.
 
 Un solo lugar con los modelos, los idiomas y los parámetros de generación,
 para que traductor.py, cadena.py y evaluar.py no se desincronicen.
@@ -51,15 +51,87 @@ MODELO_SIMILITUD = "sentence-transformers/LaBSE"
 
 IDIOMAS = {
     "es": "español",
-    "la": "latín",
+    "pt": "portugués",
+    "ja": "japonés",
     "ko": "coreano",
     "hi": "hindi",
+    "en": "inglés",  # idioma puente (intermedio), ver PIVOTE
+    "la": "latín",  # ya no está en la cadena; se deja para leer resultados y el adaptador viejos
 }
 IDIOMA_ORIGEN = "es"
-IDIOMAS_DESTINO = ["la", "ko", "hi"]
+# El latín se cambió por portugués y japonés (indicación del profesor): había
+# muy pocos datos y aun afinado era el paso que más significado perdía.
+IDIOMAS_CADENA = ["pt", "ja", "ko", "hi"]
+# Idiomas que se pueden poner en una cadena: los del profesor, el inglés como
+# intermedio y el español (la cadena siempre termina en español).
+IDIOMAS_DESTINO = IDIOMAS_CADENA + ["en"]
 
-# Orden por defecto de la cadena: es -> la -> ko -> hi -> la -> ko -> hi ...
-CADENA_POR_DEFECTO = ["la", "ko", "hi"] * 2
+# Orden por defecto: es -> pt -> ja -> ko -> hi -> es. El profesor define la
+# cadena el día de la clase; probar_cadenas.py prueba todas las combinaciones.
+CADENA_POR_DEFECTO = ["pt", "ja", "ko", "hi"]
+
+# La cadena empieza en español y TERMINA en español: si el último idioma no es
+# español, se agrega un último paso de regreso.
+TERMINAR_EN_ORIGEN = True
+
+# Idioma puente: en vez de traducir X -> Y directo, X -> inglés -> Y. Los
+# modelos se entrenaron con muchísimo más texto en inglés que en cualquier otro
+# par, así que dos saltos "fáciles" pueden conservar mejor el significado que
+# uno "difícil" (p. ej. japonés -> hindi).
+# Es una opción INTERNA: el profesor da la cadena y el sistema decide solo si
+# le conviene pasar por inglés; nunca aparece en la cadena que se muestra.
+# - None:      siempre directo.
+# - "siempre": todos los pasos pasan por inglés (solo para comparar).
+# - "auto":    solo en los pares donde el puente ayudó al medirlo; la tabla la
+#              escribe probar_cadenas.py (matriz de pares) en
+#              salidas/pivote_por_par_<traductor>.json. Si no existe, va directo.
+# - "mezcla":  en cada paso compiten candidatos directos y por inglés, y el
+#              re-anclaje con LaBSE elige; si el inglés no ayuda, no gana.
+#              No necesita medir antes, pero cada paso tarda ~el doble.
+IDIOMA_PIVOTE = "en"
+PIVOTE = "auto"
+
+# Traductor que usan la interfaz, traducir y evaluar: una clave de
+# MODELOS_TRADUCCION. Se elige después de comparar (comparar_modelos.py).
+TRADUCTOR = "translategemma"
+# Para el modo "auto": el puente se usa si mejora la similitud al menos esto.
+MEJORA_MINIMA_PIVOTE = 0.01
+
+# =========================================================
+# TRADUCTORES A COMPARAR (comparar_modelos.py)
+# =========================================================
+# Tres Transformers distintos con la misma cadena y el mismo verificador:
+# - translategemma: el de siempre (solo decoder, afinado solo para traducir).
+# - nllb: NLLB-200 de Meta, encoder-decoder hecho para traducir 200 idiomas.
+#   Se había descartado porque no trae latín; con pt/ja/ko/hi ya sirve.
+# - qwen: Qwen2.5 7B Instruct, un LLM general (tipo chat) al que se le pide
+#   traducir. Se carga en 4 bits para que quepa en la T4 de Colab.
+MODELOS_TRADUCCION = {
+    "translategemma": MODELO_TRADUCCION,
+    "nllb": "facebook/nllb-200-distilled-1.3B",
+    "qwen": "Qwen/Qwen2.5-7B-Instruct",
+}
+
+# Códigos de idioma de NLLB (idioma + escritura).
+CODIGOS_NLLB = {
+    "es": "spa_Latn",
+    "pt": "por_Latn",
+    "ja": "jpn_Jpan",
+    "ko": "kor_Hang",
+    "hi": "hin_Deva",
+    "en": "eng_Latn",
+}
+
+# Nombres en inglés para la instrucción del LLM general (entiende mejor en inglés).
+NOMBRES_INGLES = {
+    "es": "Spanish",
+    "pt": "Portuguese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "hi": "Hindi",
+    "en": "English",
+    "la": "Latin",
+}
 
 # =========================================================
 # GENERACIÓN Y CONTROL DEL SIGNIFICADO

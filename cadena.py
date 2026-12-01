@@ -33,6 +33,15 @@ from modelos import Traductor, Verificador
 _CHRF = CHRF()
 
 
+def completar_cadena(cadena: list[str]) -> list[str]:
+    """Con config.TERMINAR_EN_ORIGEN, agrega el regreso al español al final
+    (si la cadena no termina ya en español)."""
+    cadena = list(cadena)
+    if config.TERMINAR_EN_ORIGEN and (not cadena or cadena[-1] != config.IDIOMA_ORIGEN):
+        cadena.append(config.IDIOMA_ORIGEN)
+    return cadena
+
+
 @dataclass
 class Paso:
     numero: int
@@ -69,6 +78,7 @@ def traducir_en_cadena(
     # igual pero son otros caracteres; en NFC "é" es un solo carácter y el
     # chrF de ida y vuelta no los cuenta como diferencias.
     frase = unicodedata.normalize("NFC", frase).strip()
+    cadena = completar_cadena(cadena)
     pasos = []
     texto_actual, idioma_actual = frase, config.IDIOMA_ORIGEN
     # Con un solo candidato no hay nada que elegir: la cadena ingenua no cambia.
@@ -80,7 +90,10 @@ def traducir_en_cadena(
         similitudes = verificador.similitudes(frase, candidatos)
         if not ida_y_vuelta:
             return similitudes, similitudes, None
-        regresos = traductor.traducir_lote(candidatos, idioma, config.IDIOMA_ORIGEN)
+        if idioma == config.IDIOMA_ORIGEN:  # ya está en español: el regreso es ella misma
+            regresos = list(candidatos)
+        else:
+            regresos = traductor.traducir_lote(candidatos, idioma, config.IDIOMA_ORIGEN)
         puntajes = [
             s + peso * _CHRF.sentence_score(r, [frase]).score / 100
             for s, r in zip(similitudes, regresos)
@@ -93,7 +106,9 @@ def traducir_en_cadena(
         mejor = max(range(len(candidatos)), key=puntajes.__getitem__)
         corregido = False
 
-        if similitudes[mejor] < umbral and corregir_deriva:
+        # En el regreso final al español no se corrige: "traducir desde el
+        # original" sería copiar la frase original y la cadena no mediría nada.
+        if similitudes[mejor] < umbral and corregir_deriva and idioma_destino != config.IDIOMA_ORIGEN:
             desde_original = traductor.traducir(
                 frase, config.IDIOMA_ORIGEN, idioma_destino, num_candidatos,
             )
@@ -119,6 +134,8 @@ def traducir_en_cadena(
         )
         if regresos is not None:
             paso.regreso_es = regresos[mejor]
+        elif idioma_destino == config.IDIOMA_ORIGEN:
+            paso.regreso_es = paso.texto
         elif con_regreso:
             paso.regreso_es = traductor.traducir(paso.texto, idioma_destino, config.IDIOMA_ORIGEN)[0]
         pasos.append(paso)

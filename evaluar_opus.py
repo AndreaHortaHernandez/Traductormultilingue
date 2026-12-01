@@ -33,6 +33,9 @@ def evaluar_opus(traductor: Traductor | None = None) -> pd.DataFrame:
     filas, traducciones = [], []
 
     for idioma in config.IDIOMAS_DESTINO:
+        if not (config.RUTA_DATOS_OPUS / f"prueba_es-{idioma}.tsv").exists():
+            print(f"No hay datos de prueba de OPUS para {config.IDIOMAS[idioma]}; se salta.")
+            continue
         pares = leer_tsv(f"prueba_es-{idioma}.tsv")
         espanol, otro = [es for es, _ in pares], [x for _, x in pares]
         modelos = ["base", "afinado OPUS"] if idioma == "la" and traductor.con_adaptador else ["base"]

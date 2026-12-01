@@ -24,7 +24,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 import config
-from cadena import traducir_en_cadena
+from cadena import completar_cadena, traducir_en_cadena
+from modelos import con_pivote
 
 COLUMNAS = ["Paso", "De → a", "Traducción", "De vuelta al español", "Similitud", "Estado"]
 
@@ -44,7 +45,7 @@ def leer_cadena(texto: str) -> list[str]:
     cadena, invalidos = [], []
     for pieza in piezas:
         codigo = _ALIAS.get(_sin_acentos(pieza))
-        if codigo in config.IDIOMAS_DESTINO:
+        if codigo in config.IDIOMAS_DESTINO or codigo == config.IDIOMA_ORIGEN:
             cadena.append(codigo)
         else:
             invalidos.append(pieza)
@@ -100,22 +101,38 @@ def _grafica(series: dict[str, list], cadena: list[str], umbral: float):
 
 
 def crear_interfaz(traductor, verificador) -> gr.Blocks:
-    def traducir(frase, texto_cadena, num_candidatos, peso, umbral, corregir, comparar):
+    # Opción interna: por defecto la de config.PIVOTE; se puede cambiar en Parámetros.
+    opciones_pivote = {
+        "Automático (solo donde ayudó)": "auto",
+        "Mezcla (compiten directo y por inglés)": "mezcla",
+        "No (siempre directo)": None,
+    }
+    por_defecto_pivote = next((n for n, m in opciones_pivote.items() if m == config.PIVOTE), "No (siempre directo)")
+    con_puente = {}
+
+    def elegir_traductor(nombre_pivote):
+        modo = opciones_pivote[nombre_pivote]
+        if modo not in con_puente:
+            con_puente[modo] = con_pivote(traductor, modo)
+        return con_puente[modo]
+
+    def traducir(frase, texto_cadena, num_candidatos, peso, umbral, corregir, comparar, nombre_pivote):
         frase = unicodedata.normalize("NFC", frase or "").strip()
         if not frase:
             raise gr.Error("Escribe una frase en español.")
-        cadena = leer_cadena(texto_cadena)
+        cadena = completar_cadena(leer_cadena(texto_cadena))
+        t = elegir_traductor(nombre_pivote)
         inicio = time.time()
 
         pasos = traducir_en_cadena(
-            frase, cadena, traductor, verificador,
+            frase, cadena, t, verificador,
             num_candidatos=int(num_candidatos), corregir_deriva=corregir,
             peso_ida_y_vuelta=peso, umbral=umbral,
         )
         series = {"Re-anclada": ([p.similitud for p in pasos], "o-")}
         if comparar:
             ingenua = traducir_en_cadena(
-                frase, cadena, traductor, verificador,
+                frase, cadena, t, verificador,
                 con_regreso=False, num_candidatos=1, corregir_deriva=False,
             )
             series["Ingenua (sin verificar)"] = ([p.similitud for p in ingenua], "s--")
@@ -142,7 +159,7 @@ def crear_interfaz(traductor, verificador) -> gr.Blocks:
 
     with gr.Blocks(title="Traductor en cadena") as demo:
         gr.Markdown(
-            "# Traductor en cadena: español → latín / coreano / hindi\n"
+            "# Traductor en cadena: español → portugués / japonés / coreano / hindi\n"
             "La frase pasa de un idioma a otro y en cada paso **LaBSE** verifica que siga "
             "significando lo mismo que el original. Acentos, ñ y ¿¡ funcionan normal."
         )
@@ -156,7 +173,7 @@ def crear_interfaz(traductor, verificador) -> gr.Blocks:
                     label="Idiomas a los que se traduce, en orden",
                     value=texto_cadena(config.CADENA_POR_DEFECTO),
                     info="Da clic en los idiomas en el orden que quieras; con uno solo se traduce directo a ese "
-                         "idioma. También se puede escribir (la / latín, ko / coreano, hi / hindi).",
+                         "idioma. También se puede escribir (pt / portugués, ja / japonés, ko / coreano, hi / hindi).",
                 )
                 with gr.Row():
                     botones_idioma = {
@@ -168,8 +185,8 @@ def crear_interfaz(traductor, verificador) -> gr.Blocks:
                 with gr.Row():
                     gr.Markdown("Atajos:")
                     atajos = {
-                        "Cadena completa (6 pasos)": config.CADENA_POR_DEFECTO,
-                        "Una vuelta (3 pasos)": config.IDIOMAS_DESTINO,
+                        f"Cadena completa ({len(config.CADENA_POR_DEFECTO)} pasos)": config.CADENA_POR_DEFECTO,
+                        f"Una vuelta ({len(config.IDIOMAS_DESTINO)} pasos)": config.IDIOMAS_DESTINO,
                     }
                     botones_atajo = {nombre: gr.Button(nombre, size="sm") for nombre in atajos}
             with gr.Column(scale=2):
@@ -184,6 +201,11 @@ def crear_interfaz(traductor, verificador) -> gr.Blocks:
                     )
                     umbral = gr.Slider(0.5, 0.95, value=config.UMBRAL_SIMILITUD, step=0.05, label="Umbral de similitud")
                     corregir = gr.Checkbox(value=config.CORREGIR_DERIVA, label="Corregir desde el original si baja del umbral")
+                    pivote = gr.Radio(
+                        list(opciones_pivote), value=por_defecto_pivote, label="Inglés como puente interno",
+                        info="El inglés no se agrega a la cadena: el sistema lo usa por dentro solo si conserva "
+                             "mejor el significado.",
+                    )
                 comparar = gr.Checkbox(value=False, label="Comparar con la cadena ingenua (tarda un poco más)")
                 boton = gr.Button("Traducir", variant="primary")
 
@@ -214,7 +236,7 @@ def crear_interfaz(traductor, verificador) -> gr.Blocks:
         for nombre, boton_atajo in botones_atajo.items():
             boton_atajo.click(partial(texto_cadena, atajos[nombre]), None, cadena, api_name=False)
 
-        entradas = [frase, cadena, num_candidatos, peso, umbral, corregir, comparar]
+        entradas = [frase, cadena, num_candidatos, peso, umbral, corregir, comparar, pivote]
         salidas = [resumen, tabla, grafica]
         # Un solo modelo en la GPU: las consultas se atienden de una en una.
         boton.click(traducir, entradas, salidas, concurrency_limit=1, api_name="traducir")
@@ -228,8 +250,8 @@ def lanzar(traductor=None, verificador=None, compartir: bool | None = None, bloq
     un enlace público (*.gradio.live, dura 72 h) además de mostrarla en la celda.
     """
     if traductor is None or verificador is None:
-        from modelos import Traductor, Verificador
-        traductor = traductor or Traductor()
+        from modelos import Verificador, crear_traductor
+        traductor = traductor or crear_traductor()
         verificador = verificador or Verificador()
     if compartir is None:
         compartir = "google.colab" in sys.modules

@@ -1,13 +1,37 @@
-# Traductor en cadena: español → latín / coreano / hindi
+# Traductor en cadena: español → portugués / japonés / coreano / hindi → español
 
 Se escribe una frase en español y se traduce **en cadena**: el español pasa a
-uno de los tres idiomas, esa salida pasa a otro, esa salida a otro, y así.
-La condición es que **la salida siempre siga significando lo mismo** que la
-frase original.
+uno de los idiomas, esa salida pasa a otro, y así, hasta **regresar al
+español**. La condición es que **la salida siempre siga significando lo
+mismo** que la frase original. El profesor define la cadena el día de la clase.
 
 ```
-español → latín → coreano → hindi → latín → coreano → hindi
+español → portugués → japonés → coreano → hindi → español   (por defecto)
 ```
+
+## Cambios de la versión 2
+
+- **Latín → portugués y japonés** (indicación del profesor). Lo del latín
+  (adaptador LoRA, BLEU 16.0 → 24.5) queda como anexo; las secciones de abajo
+  que hablan del latín describen la versión 1.
+- **La cadena siempre termina en español** (`config.TERMINAR_EN_ORIGEN`): la
+  similitud y el chrF del último paso comparan la frase que regresa con la
+  original.
+- **Inglés como puente interno** (`config.PIVOTE`). El sistema decide solo si
+  traduce X → inglés → Y en vez de X → Y; el inglés nunca aparece en la cadena.
+  - `auto` (por defecto): solo en los pares donde se midió que ayuda
+    (`python Traductor.py cadenas --solo-pares`, ~5 min). Sin esa medición va directo.
+  - `mezcla`: en cada paso compiten candidatos directos y por inglés y el
+    re-anclaje con LaBSE elige; tarda ~el doble.
+- **Comparación de Transformers** (`python Traductor.py modelos`):
+  TranslateGemma 4B (solo decoder, especializado) contra **NLLB-200 1.3B**
+  (encoder-decoder, especializado) y **Qwen2.5 7B Instruct** (LLM general en
+  4 bits). El que gane se pone en `config.TRADUCTOR`.
+- **Probar todas las cadenas** (`python Traductor.py cadenas`): las 64
+  cadenas posibles con pt/ja/ko/hi sin repetir, cada una de regreso al
+  español, con las peores al final del reporte.
+
+Todo eso está en el notebook de Colab (secciones 6b, 9c y 9d).
 
 ## Idea general
 
@@ -122,6 +146,7 @@ latín se compara el modelo base contra el afinado.
 | `frases_prueba.txt` | 20 frases en español para la evaluación. |
 | `colab/Traductor_Colab.ipynb` | Notebook para Colab con GPU; trae todo el código adentro. |
 | `colab/Reentrenar_latin_v2.ipynb` | Entrena el adaptador **v2** (parte del v1 y sigue con ~1,500 frases largas que el v1 no vio) en `adaptador_latin_v2/`, sin tocar el v1, y compara v1 / v2 / sin adaptador. |
+| `adaptador_latin/`, `adaptador_latin_v2/` | Adaptadores LoRA del latín ya entrenados (v1 y v2). |
 | `salidas/` | Resultados de la evaluación (CSV y gráfica). |
 
 ## Cómo ejecutar (Google Colab, recomendado)
@@ -284,6 +309,38 @@ candidata también se traduce de vuelta.
 > esta corrida. Los CSV frase por frase (`resultados_cadena.csv`,
 > `traducciones_opus.csv`) siguen siendo de la corrida anterior, porque los de
 > esta no se subieron desde Colab.
+
+### Adaptador v2: frases largas
+
+`colab/Reentrenar_latin_v2.ipynb` parte del v1 y sigue entrenando con 1,531
+pares de 8-22 palabras que el v1 no vio (383 pasos, `adaptador_latin_v2/estado.json`).
+La pérdida se quedó en ~1.3-1.5 durante todo el entrenamiento: más alta que la
+del v1 (~1.24) porque las frases son más largas, y sin bajar mucho, así que el
+v2 ajusta poco al v1.
+
+Comparación con `comparar.py` sobre las primeras **5** frases de
+`frases_complejas.txt`, cadena de 6 pasos (`salidas/comparacion_resumen.csv`,
+`salidas/comparacion_variantes.csv`; "actual" = adaptador v1):
+
+| Variante | Similitud media | Similitud final (paso 6) | Similitud mínima | Similitud en latín | % arriba del umbral | chrF regreso | chrF regreso final | s por frase |
+|---|---|---|---|---|---|---|---|---|
+| v1 (actual) | 0.852 | 0.845 | **0.752** | 0.829 | **100 %** | 66.8 | 66.4 | 55 |
+| **v2** | **0.866** | **0.871** | 0.736 | **0.838** | 93 % | **70.5** | **71.8** | 60 |
+| sin adaptador | 0.854 | 0.863 | 0.719 | 0.831 | 93 % | 60.4 | 54.0 | 60 |
+
+El v2 sale mejor en promedio (+0.014 de similitud, +3.6 de chrF, +5.4 en el
+último paso) y la ventaja aparece sobre todo en los pasos 3-6: el error se
+acumula menos. Pero baja dos pasos de latín por debajo del umbral (0.736 en
+*"No creo que nadie haya entendido…"*, que traduce como *"Nescio si quisquam…"*
+= "no sé si alguien…", igual que el v1). Sin adaptador el latín del paso 1 a
+veces es mejor en esas frases (*"Non credo ut quisquam intellegat…"*, 0.948), pero
+inventa palabras (*cansus*, *voluissem* → *voulussem*) y el chrF de regreso
+cae a 54 al final de la cadena.
+
+**Ojo:** son solo 5 frases (30 pasos), así que una diferencia de 0.01-0.02 en
+similitud cabe en el ruido; el v1 sigue como predeterminado
+(`RUTA_ADAPTADOR_LATIN`). Para decidir entre v1 y v2 haría falta correr las 20
+frases complejas.
 
 ## Créditos de los datos
 

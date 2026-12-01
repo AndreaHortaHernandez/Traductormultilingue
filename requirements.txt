@@ -8,3 +8,5 @@ pandas
 matplotlib
 peft
 gradio
+accelerate
+bitsandbytes
