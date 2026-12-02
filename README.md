@@ -68,8 +68,29 @@ que el modo `auto` (`salidas/pivote_por_par_translategemma.json`) va siempre dir
 41.4, hi→es 24.6 / 48.8 (igual que en la versión 1: mismo modelo). Portugués y
 japonés no tienen todavía datos de prueba de OPUS.
 
-**Pendiente:** comparar traductores (NLLB-200 y Qwen2.5, sección 9c) y probar
-todas las cadenas (sección 9d).
+**Todas las cadenas posibles** (sección 9d, `salidas/cadenas_translategemma.csv`
+y `_detalle.csv`): las 64 cadenas con pt/ja/ko/hi sin repetir (de 1 a 4
+idiomas, cada una de regreso al español), re-ancladas, 2 frases por cadena.
+
+| Idiomas en la cadena | Similitud final | chrF final |
+|---|---|---|
+| 1 | 0.992 | 79.2 |
+| 2 | 0.990 | 76.9 |
+| 3 | 0.989 | 75.3 |
+| 4 | 0.985 | 73.4 |
+
+- **Ninguna cadena falla:** la peor regresa con similitud 0.963
+  (es → ko → ja → hi → pt → es) y ningún paso intermedio baja de
+  0.895 (umbral: 0.75). Cualquier cadena que se elija en clase funciona.
+- Con más idiomas se pierde muy poco significado (0.992 → 0.985); lo que más
+  baja es el chrF, porque la frase regresa con sinónimos ("está durmiendo" en
+  vez de "duerme").
+- El salto más difícil es **hindi → japonés**: aparece en 8 de las 10 cadenas
+  con menor similitud final.
+- Ojo: solo son 2 frases sencillas por cadena; sirve para comparar cadenas
+  entre sí, no como medida absoluta.
+
+**Pendiente:** comparar traductores (NLLB-200 y Qwen2.5, sección 9c).
 
 ## Idea general
 
