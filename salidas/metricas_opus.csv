@@ -1,9 +1,5 @@
 ﻿modelo,direccion,frases,corpus,BLEU,chrF++
-base,español -> latín,300,Tatoeba,16.0,36.7
-base,latín -> español,300,Tatoeba,30.8,50.3
-afinado OPUS,español -> latín,300,Tatoeba,24.5,42.7
-afinado OPUS,latín -> español,300,Tatoeba,37.3,54.9
-base,español -> coreano,200,TED2020,13.8,24.7
-base,coreano -> español,200,TED2020,18.7,43.5
-base,español -> hindi,200,TED2020,21.0,41.2
-base,hindi -> español,200,TED2020,24.2,48.7
+base,español -> coreano,200,TED2020,13.509728996191875,24.228970884243854
+base,coreano -> español,200,TED2020,18.529734759518107,43.64635456283139
+base,español -> hindi,200,TED2020,21.236277591475456,41.39129128632935
+base,hindi -> español,200,TED2020,24.572025976484003,48.818591309908065
