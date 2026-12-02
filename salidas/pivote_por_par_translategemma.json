@@ -1,0 +1,6 @@
+{
+  "traductor": "translategemma",
+  "frases": 20,
+  "mejora_minima": 0.01,
+  "con_pivote": []
+}

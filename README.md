@@ -33,6 +33,44 @@ español → portugués → japonés → coreano → hindi → español   (por d
 
 Todo eso está en el notebook de Colab (secciones 6b, 9c y 9d).
 
+## Resultados de la versión 2 (Kaggle, GPU T4)
+
+Corrida de Bruno en Kaggle: `colab/Traductor_Kaggle_resultados.ipynb` (con sus
+salidas) y `salidas/`. TranslateGemma 4B, 20 frases de `frases_prueba.txt`.
+
+**Cadena por defecto es → pt → ja → ko → hi → es** (`salidas/resumen_por_paso.csv`,
+`salidas/similitud_por_paso.png`):
+
+| Paso | Ingenua (LaBSE) | Re-anclada (LaBSE) | chrF del regreso, ingenua | chrF del regreso, re-anclada |
+|---|---|---|---|---|
+| 1 portugués | 0.960 | 0.963 | 83.9 | 92.6 |
+| 2 japonés | 0.921 | 0.929 | 69.9 | 76.1 |
+| 3 coreano | 0.905 | 0.921 | 64.5 | 71.2 |
+| 4 hindi | 0.909 | 0.921 | 63.4 | 71.8 |
+| **5 español (final)** | **0.945** | **0.971** | **63.4** | **82.2** |
+
+- El re-anclaje conserva más el significado de la frase que regresa (0.971
+  contra 0.945) y sobre todo sus palabras (chrF 82 contra 63).
+- Todas las salidas quedaron arriba del umbral 0.75 (la mínima fue 0.83) y no
+  hizo falta corregir ningún paso desde el original.
+- El japonés es el paso donde más se pierde (0.963 → 0.929).
+- Con latín (versión 1, otra cadena de 6 pasos) la similitud final era 0.845 y
+  el chrF final 66.
+
+**¿Conviene el inglés como puente?** (`salidas/matriz_pares_translategemma.csv`)
+No: en ninguno de los 20 pares mejora al menos 0.01. La mayor mejora fue
++0.007 (es → ko) y en varios pares empeora (es → ja −0.015, pt → ja −0.011).
+TranslateGemma traduce directo entre estos idiomas sin necesitar el inglés, así
+que el modo `auto` (`salidas/pivote_por_par_translategemma.json`) va siempre directo.
+
+**OPUS, contra traducciones humanas** (`salidas/metricas_opus.csv`, TED2020,
+200 frases): es→ko 13.5 BLEU / 24.2 chrF++, ko→es 18.5 / 43.6, es→hi 21.2 /
+41.4, hi→es 24.6 / 48.8 (igual que en la versión 1: mismo modelo). Portugués y
+japonés no tienen todavía datos de prueba de OPUS.
+
+**Pendiente:** comparar traductores (NLLB-200 y Qwen2.5, sección 9c) y probar
+todas las cadenas (sección 9d).
+
 ## Idea general
 
 ### 1. Traducción con un Transformer: TranslateGemma
