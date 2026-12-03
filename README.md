@@ -24,10 +24,51 @@ cadena traduce esa versión y se re-ancla a ella (`config.INTERPRETAR_MODISMOS`)
 
 ```
 Ahorita que llegue, échame la mano con el trabajo, porque me agarraron en curva y ya me anda comiendo el mandado.
-→ Cuando llegue, ayúdame con el trabajo, porque me tomaron desprevenido y ya me está ganando.
+→ Cuando llegue, ayúdame con el trabajo, porque me sorprendieron sin estar preparado y ya alguien se me está adelantando.
 ```
 
-Son 326 reglas con expresiones regulares: frases fijas (*buena onda, ya chole,
+**El reemplazo tiene que ser español literal.** En la primera corrida en Colab
+el paso 0 decía *"me tomaron desprevenido y ya me está ganando"* y la cadena
+se desvió igual (similitud final 0.733, 4 de 5 pasos bajo el umbral): *tomar
+desprevenido* también es una expresión hecha (al japonés llegó como "no me
+esperaban") y *ya me está ganando* no dice quién gana (el hindi terminó en
+"estoy perdiendo"). Por eso se revisaron todos los reemplazos para que digan
+quién hace qué y no usen otra expresión hecha ni palabras ambiguas:
+
+| Modismo | Antes | Ahora |
+|---|---|---|
+| me agarraron en curva | me tomaron desprevenido | me sorprendieron sin estar preparado |
+| me anda comiendo el mandado | me está ganando | alguien se me está adelantando |
+| me dio el avión | me siguió la corriente | fingió escucharme |
+| no te rajes | no te eches para atrás | no te rindas |
+| me cae gordo | me cae muy mal | me desagrada mucho |
+| no da el ancho | no está a la altura | no es suficientemente bueno |
+| a darle que es mole de olla | manos a la obra | empecemos a trabajar |
+| es bien buzo / ponte buzo | es muy listo / ponte listo | es muy astuto / ponte atento |
+| ¿qué onda, güey? / ese güey | ¿qué tal, tipo? / ese tipo | ¿qué tal, amigo? / ese hombre |
+| le eché ganas al examen | me esforcé al examen | me esforcé en el examen |
+| dame chance | dame oportunidad | dame una oportunidad |
+| ya valimos | ya estamos perdidos | ya no tenemos salvación |
+
+(y *flojear* → *holgazanear*, *platicar* → *conversar*, *qué flojera* → *qué
+pereza*, *ahí la llevamos* → *estamos más o menos bien*).
+
+Las frases 4 y 5 del profesor no tienen modismos mexicanos pero sí
+**expresiones hechas del español general**, que ahora también se reescriben:
+
+```
+¡Qué puntual eres! Apenas llevamos una hora esperándote. Pero no te preocupes, total, tenemos todo el tiempo del mundo para rascarnos la barriga mientras tú te haces de rogar.
+→ ¡Llegas muy tarde! Ya llevamos una hora esperándote. Pero no te preocupes, de todos modos, tenemos muchísimo tiempo para holgazanear mientras tú tardas a propósito.
+
+Si hubiera sabido que quien me tendió la mano terminaría dándome la espalda, habría hecho de tripas corazón y seguido adelante, aunque me hubiera costado un ojo de la cara; después de todo, no hay mal que por bien no venga.
+→ Si hubiera sabido que quien me ayudó terminaría abandonándome, habría sido valiente y seguido adelante, aunque me hubiera costado muchísimo; después de todo, de algo malo siempre sale algo bueno.
+```
+
+La ironía (*¡qué puntual eres!* = llegas tarde) solo se cambia si la misma
+frase habla de estar esperando; *"¡Qué puntual eres! Llegaste antes que
+todos."* se queda igual.
+
+Son 349 reglas con expresiones regulares: frases fijas (*buena onda, ya chole,
 sepa la bola, me lleva el tren*...), modismos con verbo (*tirar la onda, dar el
 avión, hacer el paro, poner los cuernos, estirar la pata*...), estados (*ando
 crudo, estoy hecho bolas, acabó hasta atrás*), valoraciones (*está papa, de poca
@@ -39,9 +80,9 @@ le coquetea / le va a coquetear*. Las palabras con doble sentido solo se cambian
 donde no hay duda (*estuvo bien padre* sí; *es padre de tres hijos*, *la carne
 está cruda*, *un chorro de agua* no).
 
-`python modismos.py --probar` corre 129 pruebas: 98 modismos y 31 trampas que
+`python modismos.py --probar` corre 159 pruebas: 123 modismos y expresiones y 36 trampas que
 **no** deben cambiar (*el cura de la iglesia, una trucha en el río, la feria del
-pueblo, eso no le hace daño, se sentó hasta atrás del salón*...); pasan todas. Además, de las 45 frases normales de
+pueblo, eso no le hace daño, se sentó hasta atrás del salón*...); pasan todas. Además, de las 40 frases normales de
 `frases_prueba.txt` y `frases_complejas.txt` no se modifica ninguna. La interfaz
 y `python Traductor.py traducir` muestran el paso 0 con cada cambio. Para una
 frase: `python modismos.py "frase"`.

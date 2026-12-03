@@ -15,6 +15,7 @@ Métricas por paso (promedio sobre las frases):
 """
 
 import time
+import unicodedata
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -24,6 +25,7 @@ from sacrebleu.metrics import CHRF
 import config
 from cadena import completar_cadena, traducir_en_cadena
 from modelos import Traductor, Verificador, con_pivote, crear_traductor
+from modismos import interpretar
 
 MODOS = {
     "ingenua": {"num_candidatos": 1, "corregir_deriva": False},
@@ -74,16 +76,23 @@ def evaluar(
             inicio = time.time()
             pasos = traducir_en_cadena(frase, cadena, traductor, verificador, **parametros)
             print(f"[{modo}] {i}/{len(frases)} ({time.time() - inicio:.0f}s): {frase}")
+            # La cadena se re-ancla a la frase con los modismos en español
+            # neutro (paso 0); el chrF del regreso se mide contra esa misma
+            # versión, igual que la similitud LaBSE.
+            referencia = unicodedata.normalize("NFC", frase).strip()
+            if config.INTERPRETAR_MODISMOS:
+                referencia, _ = interpretar(referencia)
             for paso in pasos:
                 filas.append({
                     "modo": modo,
                     "frase": frase,
+                    "frase_neutra": referencia,
                     "paso": paso.numero,
                     "idioma": config.IDIOMAS[paso.idioma_salida],
                     "salida": paso.texto,
                     "regreso_es": paso.regreso_es,
                     "similitud": paso.similitud,
-                    "chrf_regreso": chrf.sentence_score(paso.regreso_es, [frase]).score,
+                    "chrf_regreso": chrf.sentence_score(paso.regreso_es, [referencia]).score,
                     "corregido": paso.corregido,
                 })
 

@@ -13,8 +13,15 @@ luego traducir). La cadena traduce esa versión y se re-ancla a ella.
 
     "Ahorita que llegue, échame la mano con el trabajo, porque me agarraron en
      curva y ya me anda comiendo el mandado."
- -> "Cuando llegue, ayúdame con el trabajo, porque me tomaron desprevenido y
-     ya me está ganando."
+ -> "Cuando llegue, ayúdame con el trabajo, porque me sorprendieron sin estar
+     preparado y ya alguien se me está adelantando."
+
+El reemplazo tiene que ser español LITERAL, no otro modismo ni una frase
+ambigua: "me tomaron desprevenido" o "ya me está ganando" (¿quién gana?)
+también se desvían en la cadena (al japonés "no me esperaban", al hindi
+"estoy perdiendo"). Por eso los reemplazos dicen quién hace qué y evitan
+expresiones hechas ("echarse para atrás", "seguir la corriente", "manos a la
+obra") y palabras con doble sentido ("listo", "tipo").
 
 Cómo está hecho:
 - Cada regla es (patrón, reemplazo) con expresiones regulares.
@@ -105,7 +112,23 @@ PARECER = _irregular("parezco", "pareces", "parece", "parecemos", "parecen", "pa
                      "pareció", "parecimos", "parecieron", "parecer", "pareciendo", "parecía", "parecías",
                      "parecíamos", "parecían", "parecido", "parezca", "parezcas", "parezcamos", "parezcan")
 
+RENDIR = _irregular("rindo", "rindes", "rinde", "rendimos", "rinden", "rendí", "rendiste", "rindió",
+                    "rendimos", "rindieron", "rendir", "rindiendo", "rendía", "rendías", "rendíamos",
+                    "rendían", "rendido", "rinda", "rindas", "rindamos", "rindan")
+FINGIR = _irregular("finjo", "finges", "finge", "fingimos", "fingen", "fingí", "fingiste", "fingió",
+                    "fingimos", "fingieron", "fingir", "fingiendo", "fingía", "fingías", "fingíamos",
+                    "fingían", "fingido", "finja", "finjas", "finjamos", "finjan")
+
 _CLITICOS = ("me", "te", "se", "le", "les", "lo", "la", "nos")
+
+
+def _acentuar_gerundio(gerundio: str) -> str:
+    """"dando" -> "dándo", "haciendo" -> "haciéndo" (para pegarle un pronombre)."""
+    if gerundio.endswith("ando"):
+        return gerundio[:-4] + "ándo"
+    if gerundio.endswith("endo"):
+        return gerundio[:-4] + "éndo"
+    return gerundio
 
 
 def _mapa(origen, destino, quitar_reflexivo=False) -> dict[str, str]:
@@ -116,9 +139,13 @@ def _mapa(origen, destino, quitar_reflexivo=False) -> dict[str, str]:
     mapa = {}
     for etiqueta in o:
         mapa.setdefault(o[etiqueta].lower(), d[etiqueta])
-    for clitico in _CLITICOS:  # infinitivo con pronombre pegado: "darle" -> "seguirle"
+    for clitico in _CLITICOS:
         quitar = quitar_reflexivo and clitico in ("me", "te", "se", "nos")
+        # infinitivo con pronombre pegado: "darle" -> "seguirle"
         mapa.setdefault(o["inf"] + clitico, d["inf"] + ("" if quitar else clitico))
+        # gerundio con pronombre pegado (lleva tilde): "dándome" -> "abandonándome"
+        mapa.setdefault(_acentuar_gerundio(o["ger"]) + clitico,
+                        d["ger"] if quitar else _acentuar_gerundio(d["ger"]) + clitico)
     return mapa
 
 
@@ -183,8 +210,18 @@ _ECHAR_MANO = {
     **_mapa(("ech", "ar"), ("ayud", "ar")),
 }
 
-# "comer el mandado" = ganarle a alguien, adelantársele.
-_COMER = {**_mapa(("com", "er"), ("gan", "ar")), "va a comer": "va a ganar", "van a comer": "van a ganar"}
+# "comerle el mandado a alguien" = adelantársele, ganarle algo que era suyo.
+# Se pasa a "adelantarse" con sujeto explícito ("alguien se me adelanta"):
+# "ya me está ganando" no dice quién gana ni qué, y la cadena lo volvía
+# "estoy perdiendo".
+_COMER = {**_mapa(("com", "er"), ("adelant", "ar")), "va a comer": "va a adelantar",
+          "van a comer": "van a adelantar"}
+# Persona del verbo (para el reflexivo de "adelantarse" y para el "alguien").
+_COMER_PERSONA = {f: e[-1] if e[-1] in "123456" else "3"
+                  for e, f in _formas("com", "er").items()}
+_COMER_PERSONA.update({"comía": "3", "comían": "6", "va a comer": "3", "van a comer": "6",
+                       "coma": "3", "coman": "6"})
+_REFLEXIVO = {"1": "me", "2": "te", "3": "se", "4": "nos", "6": "se"}
 
 # Auxiliares coloquiales que se pasan a la forma neutra.
 _ANDAR = {"anda": "está", "andan": "están", "andas": "estás", "ando": "estoy", "andamos": "estamos"}
@@ -195,16 +232,84 @@ def _echar_mano(m: re.Match) -> str:
     return _con_mayuscula(verbo, _ECHAR_MANO.get(verbo.lower(), "ayudar"))
 
 
+_AUX_PERSONA = {"ando": "1", "estoy": "1", "andas": "2", "estás": "2", "anda": "3", "está": "3",
+                "andamos": "4", "estamos": "4", "andan": "6", "están": "6"}
+
+
 def _comer_mandado(m: re.Match) -> str:
-    pronombre, auxiliar, verbo = m.group(1), m.group(2), m.group(3)
-    partes = [pronombre.lower()]
+    """"me anda comiendo el mandado" -> "alguien se me está adelantando",
+    "le comieron el mandado" -> "se le adelantaron", "no me comas el mandado"
+    -> "no te me adelantes"."""
+    pronombre, auxiliar, verbo = m.group(2).lower(), m.group(3), m.group(4).lower()
+    persona = _AUX_PERSONA[auxiliar.lower()] if auxiliar else _COMER_PERSONA.get(verbo, "3")
+    partes = []
+    if persona == "3" and not m.group("neg"):
+        partes.append("alguien")
+    partes += [_REFLEXIVO[persona], pronombre]
     if auxiliar:
         partes.append(_ANDAR.get(auxiliar.lower(), auxiliar))
-    partes.append(_COMER.get(verbo.lower(), "ganando"))
+    partes.append(_COMER.get(verbo, "adelantando"))
+    if m.group("neg"):
+        partes.insert(0, "nadie" if persona == "3" else "no")
     return _con_mayuscula(m.group(0), " ".join(partes))
 
 
+# "agarrar en curva" = sorprender a alguien sin que esté preparado.
+# "tomar desprevenido" sigue siendo expresión hecha: al japonés llegó como
+# "no me esperaban".
+_PREPARADO = {"me": "preparado", "te": "preparado", "le": "preparado", "lo": "preparado",
+              "la": "preparada", "nos": "preparados", "les": "preparados", "los": "preparados",
+              "las": "preparadas"}
+_AGARRAR_SORPRENDER = _mapa(("agarr", "ar"), ("sorprend", "er"))
+
+
+def _agarrar_curva(m: re.Match) -> str:
+    pronombre = (m.group("p") or "").lower()
+    verbo = _AGARRAR_SORPRENDER[m.group("v").lower()]
+    nuevo = (pronombre + " " if pronombre else "") + verbo
+    return _con_mayuscula(m.group(0), nuevo + " sin estar " + _PREPARADO.get(pronombre, "preparado"))
+
+
+# "darle el avión a alguien" = fingir que se le escucha / que se está de acuerdo.
+# "seguir la corriente" es otra expresión hecha.
+_DAR_FINGIR = _mapa(DAR, FINGIR)
+_DAR_FINGIR.update({"da": "finge", "dé": "finja"})  # imperativos: "dale", "dele"
+# Formas con el pronombre pegado: "dale", "denles", "darme".
+_DAR_AVION_FORMAS = sorted({v + c for v in _DAR_FINGIR for c in ("", "le", "les", "me", "nos")
+                            if v.isalpha() and not v.endswith(_CLITICOS)} | set(_DAR_FINGIR),
+                           key=len, reverse=True)
+
+
+def _dar_avion(m: re.Match) -> str:
+    pronombre = (m.group("p") or "").lower()
+    verbo = m.group("v").lower()
+    if verbo not in _DAR_FINGIR or verbo.endswith(_CLITICOS):
+        for clitico in ("les", "le", "me", "nos", "te"):
+            if verbo.endswith(clitico) and verbo[: -len(clitico)] in _DAR_FINGIR:
+                pronombre, verbo = clitico, verbo[: -len(clitico)]
+                break
+    pronombre = {"les": "los", "le": "lo"}.get(pronombre, pronombre)
+    if re.match(r"\s+al?\s", m.string[m.end():]):  # "le dimos el avión al profe": "fingimos escuchar al profe"
+        pronombre = ""
+    return _con_mayuscula(m.group(0), _DAR_FINGIR[verbo] + " escuchar" + pronombre)
+
+
+# "caer gordo" -> "desagradar mucho" ("caer mal" también es expresión hecha).
+_CAER_DESAGRADAR = {"cae": "desagrada", "caen": "desagradan", "caes": "desagradas",
+                    "caía": "desagradaba", "caían": "desagradaban", "cayó": "desagradó",
+                    "cayeron": "desagradaron", "caigo": "desagrado"}
+
+
+# "buzo": "es buzo" = astuto; "ponte buzo" = atento ("listo" es ambiguo:
+# preparado o inteligente).
+def _buzo(m: re.Match) -> str:
+    verbo, intensidad, adjetivo = m.group(1), m.group(2), m.group(3).lower()
+    raiz = "astut" if verbo.lower() in ("es", "son", "eres", "ser") else "atent"
+    return _con_mayuscula(m.group(0), f"{verbo} {'muy ' if intensidad else ''}{raiz}{adjetivo[3:]}")
+
+
 # "échale ganas" = esfuérzate: cambia el pronombre, así que va frase por frase.
+# "le eché ganas al examen" -> "me esforcé en el examen" (no "al examen").
 _ECHAR_GANAS = {
     "échale": "esfuérzate", "échele": "esfuércese", "échenle": "esfuércense",
     "le echo": "me esfuerzo", "le echas": "te esfuerzas", "le echa": "se esfuerza",
@@ -248,12 +353,16 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     (r"\bah?orita\s+que\b", "cuando"),
     (r"\bahoritita\b", "ahora mismo"),
     (r"\bah?orita\b", "ahora"),
-    (r"\b(" + "|".join(sorted(map(re.escape, _ECHAR_GANAS), key=len, reverse=True)) + r")\s+ganas\b",
-     lambda m: _con_mayuscula(m.group(0), _ECHAR_GANAS[re.sub(r"\s+", " ", m.group(1).lower())])),
+    (r"\b(" + "|".join(sorted(map(re.escape, _ECHAR_GANAS), key=len, reverse=True)) + r")\s+ganas\b"
+     r"(?:\s+(al?)\b)?",
+     lambda m: _con_mayuscula(m.group(0), _ECHAR_GANAS[re.sub(r"\s+", " ", m.group(1).lower())]
+                              + {None: "", "a": " en", "al": " en el"}[m.group(2) and m.group(2).lower()])),
     (r"\b((?:[ée]ch|ech)\w*)\s+(?:la|una)\s+manita\b", _echar_mano),
     (r"\b((?:[ée]ch|ech)\w*)\s+(?:la|una)\s+mano\b", _echar_mano),
-    (r"\bagarr(\w+)\s+(?:bien\s+|todo\s+)?en\s+curva\b", r"tom\1 desprevenido"),
-    (r"\b(me|te|le|nos|les)\s+(?:(anda|andan|andas|ando|andamos|está|están|estás)\s+)?"
+    (r"\b(?:(?P<p>me|te|le|lo|la|nos|les|los|las)\s+)?(?P<v>"
+     + "|".join(sorted(map(re.escape, _AGARRAR_SORPRENDER), key=len, reverse=True))
+     + r")\s+(?:bien\s+|todo\s+)?en\s+curva\b", _agarrar_curva),
+    (r"\b(?:(?P<neg>no)\s+)?(me|te|le|nos|les)\s+(?:(anda|andan|andas|ando|andamos|está|están|estás|estoy|estamos)\s+)?"
      r"(" + "|".join(sorted(map(re.escape, _COMER), key=len, reverse=True)) + r")"
      r"\s+el\s+mandado\b", _comer_mandado),
 
@@ -262,10 +371,12 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     _verbal(("tir", "ar"), r"(?:la\s+)?onda", ("coquete", "ar")),
     _verbal(("ech", "ar"), r"los\s+perros", ("coquete", "ar")),
     _verbal(("sac", "ar"), r"de\s+onda", ("confund", "ir")),
-    _verbal(("ech", "ar"), r"(?:la|una)\s+hueva", ("floje", "ar"), quitar_reflexivo=True),
+    _verbal(("ech", "ar"), r"(?:la|una)\s+hueva", ("holgazane", "ar"), quitar_reflexivo=True),
     _verbal(("ech", "ar"), r"un\s+coyotito", ("tom", "ar"), " una siesta", quitar_reflexivo=True),
     _verbal(("ech", "ar"), r"aguas", ("vigil", "ar")),
-    _verbal(DAR, r"(?:el\s+)?avi[óo]n", SEGUIR, " la corriente"),
+    (r"\b(?:(?P<p>me|te|le|les|nos)\s+)?(?P<v>"
+     + "|".join(map(re.escape, _DAR_AVION_FORMAS))
+     + r")\s+(?:el\s+)?avi[óo]n\b", _dar_avion),
     _verbal(DAR, r"atole\s+con\s+el\s+dedo", ("engañ", "ar")),
     _verbal(DAR, r"un\s+aventón", ("llev", "ar"), " en coche"),
     _verbal(DAR, r"lata", ("molest", "ar")),
@@ -276,12 +387,12 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     _verbal(PONER, r"las\s+pilas", ESFORZAR),
     _verbal(("pas", "ar"), r"de\s+lanza", ("abus", "ar"), quitar_reflexivo=True),
     _verbal(("pas", "ar"), r"de\s+rosca", ("exager", "ar"), quitar_reflexivo=True),
-    _verbal(("raj", "ar"), "", ("ech", "ar"), " para atrás", pronombres=r"me|te|nos"),
+    _verbal(("raj", "ar"), "", RENDIR, pronombres=r"me|te|se|nos"),
     (r"\bponte\s+las\s+pilas\b", "esfuérzate"),
     (r"\bpóngase\s+las\s+pilas\b", "esfuércese"),
     (r"\bpónganse\s+las\s+pilas\b", "esfuércense"),
     (r"\bpongámonos\s+las\s+pilas\b", "esforcémonos"),
-    (r"\bcotorre(a|as|an|amos|ar|ando|aba|aban|ó|aron|aste|o)\b", r"platic\1"),
+    (r"\bcotorre(a|as|an|amos|ar|ando|aba|aban|ó|aron|aste|o)\b", r"convers\1"),
     (r"\bchambe(a|as|an|amos|ar|ando|aba|aban|ó|aron|aste|o)\b", r"trabaj\1"),
     (r"\b(me|te|le|nos|les|lo|la|los|las)\s+trans(ó|aron|a|an|aste|ar)\b", r"\1 estaf\2"),
     (r"\bno\s+(me|te|le|nos|les)\s+(" + "|".join(_mapa(("pel", "ar"), HACER)) + r")\b",
@@ -296,8 +407,8 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     (r"\b(me|te|le|nos|les)\s+cay[óo]\s+el\s+veinte\b",
      lambda m: _con_mayuscula(m.group(0), {"me": "entendí", "te": "entendiste", "le": "entendió",
                                            "nos": "entendimos", "les": "entendieron"}[m.group(1).lower()])),
-    (r"\b(ca(?:e|en|es|ía|ían|yó|yeron))\s+(?:bien\s+|muy\s+)?(?:gord[oa]s?|de\s+peso|como\s+patada(?:\s+de\s+mula)?)",
-     r"\1 muy mal"),
+    (r"\b(ca(?:e|en|es|ía|ían|yó|yeron|igo))\s+(?:bien\s+|muy\s+)?(?:gord[oa]s?|de\s+peso|como\s+patada(?:\s+de\s+mula)?)",
+     lambda m: _con_mayuscula(m.group(0), _CAER_DESAGRADAR[m.group(1).lower()] + " mucho")),
     (r"\bse\s+(me|te|le|nos|les)\s+hace\s+agua\s+la\s+boca\b", r"se \1 antoja mucho"),
     (r"\bse\s+(me|te|le|nos|les)\s+hizo\s+agua\s+la\s+boca\b", r"se \1 antojó mucho"),
     (r"\bno\s+tiene\s+ni\s+en\s+qu[ée]\s+caerse\s+muerto\b", "es muy pobre"),
@@ -309,12 +420,12 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     (r"\b(te|le|les|nos)\s+vale\s+(?:madres?|gorro|queso|sorbete|cacahuate|pepino)\b",
      lambda m: _con_mayuscula(m.group(0), f"no {m.group(1).lower()} importa")),
     (r"\b(?:ya\s+)?vali[óo]\s+(?:madres?|gorro|queso|sorbete|cacahuate|pepino)\b", "se arruinó"),
-    (r"\bya\s+valimos\b", "ya estamos perdidos"),
-    (r"\bya\s+val[ií]\b", "ya estoy perdido"),
+    (r"\bya\s+valimos\b", "ya no tenemos salvación"),
+    (r"\bya\s+val[ií]\b", "ya no tengo salvación"),
     (r"\bme\s+vale(?=\s*[.,;!?]|\s*$)", "no me importa"),
 
     # --- estados ---
-    (r"\b(estoy|estás|está|estamos|están|ando|andas|anda)\s+hasta\s+(?:la\s+madre|el\s+gorro|el\s+copete|la\s+coronilla)\b",
+    (r"\b(estoy|estás|está|estamos|están|ando|andas|anda)\s+hasta\s+(?:la\s+madre|el\s+gorro|el\s+copete|la\s+coronilla|las\s+narices)\b",
      r"\1 harto"),
     (r"\b(estoy|estás|ando|andas|andamos|estamos|ponte|se\s+puso|me\s+puse)\s+(?:bien\s+|muy\s+)?"
      r"(?:pedo|pedos|cuete|cuetes|jarra|jarras)\b", r"\1 borracho"),
@@ -325,7 +436,7 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     (r"\b(" + "|".join(_TRAER_A_TENER) + r")\s+(?:una\s+)?(?:bien\s+|tremenda\s+)?cruda\b", "__CRUDA__"),
     (r"\b(estoy|ando|estás|andas|andamos|estamos)\s+(?:bien\s+|muy\s+)?salad[oa]s?\b", "__SALADO__"),
     (r"\bcomo\s+agua\s+para\s+chocolate\b", "furioso"),
-    (r"\b(es|son|eres|está|estás|ponte|pónganse|ser|estar)\s+(?:bien\s+|muy\s+)?buz[oa]s?\b", r"\1 listo"),
+    (r"\b(es|son|eres|está|estás|ponte|pónganse|ser|estar)\s+(bien\s+|muy\s+)?(buz[oa]s?)\b", _buzo),
     (r"\bal\s+tiro\b", "atento"),
     (r"\bal\s+brinco\b", "agresivo"),
     (r"\bde\s+malas\b", "de mal humor"),
@@ -376,7 +487,8 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
            "mi": "mi", "tu": "tu", "su": "su", "otra": "otro", "tremenda": "tremendo"},
           r"bronca\b", "problema"),
     _tras({"un": "una", "el": "la", "otro": "otra", "mi": "mi", "tu": "tu", "su": "su", "ningún": "ninguna",
-           "dame": "dame", "dar": "dar", "darle": "darle", "den": "den", "dé": "dé", "des": "des"},
+           "dame": "dame una", "dar": "dar una", "darle": "darle una", "den": "den una", "dé": "dé una",
+           "des": "des una", "danos": "danos una", "denme": "denme una"},
           r"chance\b", "oportunidad"),
     (r"\bchance\s+y\b", "quizás"),
     (r"\bchance\b", "oportunidad"),
@@ -434,7 +546,7 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
     (r"\bde\s+pinta\b", "de paseo en lugar de ir a clases"),
     (r"\ba\s+la\s+brava\b", "a la fuerza"),
     (r"\bal\s+aventón\b", "sin cuidado"),
-    (r"\bqu[ée]\s+hueva\b", "qué flojera"),
+    (r"\bqu[ée]\s+hueva\b", "qué pereza"),
     (r"\bcomo\s+el\s+perro\s+de\s+las\s+dos\s+tortas\b", "sin ninguna de las dos cosas"),
     (r"\b(la|una|esa|otra)\s+peda\b", r"\1 borrachera"),
     (r"\bde\s+cotorreo\b", "por diversión"),
@@ -451,13 +563,17 @@ _REGLAS_TEXTO: list[tuple[str, object]] = [
                "chamacos": "niños", "chamacas": "niñas", "escuincle": "niño", "escuincla": "niña",
                "escuincles": "niños", "morro": "muchacho", "morra": "muchacha", "morros": "muchachos",
                "morras": "muchachas", "chavo": "muchacho", "chava": "muchacha", "chavos": "muchachos",
-               "chavas": "muchachas", "vato": "tipo", "vatos": "tipos", "bato": "tipo", "batos": "tipos",
+               "chavas": "muchachas", "vato": "hombre", "vatos": "hombres", "bato": "hombre", "batos": "hombres",
                "güero": "rubio", "güera": "rubia", "güeros": "rubios", "güeras": "rubias",
                "chela": "cerveza", "chelas": "cervezas", "cheve": "cerveza", "cheves": "cervezas",
                "chamarra": "chaqueta", "chamarras": "chaquetas", "pachanga": "fiesta",
                "pachangas": "fiestas", "antro": "club nocturno", "antros": "clubes nocturnos",
                "desmadre": "desorden", "relajo": "desorden"}),
-    (r"\bg[üu]ey\b|\bwey\b", "tipo"),  # después de "hacerse güey" y "ay güey"
+    # "güey" al hablarle a alguien ("¿qué onda, güey?") es "amigo"; si no,
+    # "hombre" ("tipo" es ambiguo: también es "clase"). Va después de
+    # "hacerse güey" y "ay güey".
+    (r"(?:(?<=,\s)|(?<=,)|(?<=¿)|(?<=¡)|^)(?:g[üu]ey|wey)\b|\b(?:g[üu]ey|wey)(?=\s*[,!?¿¡])", "amigo"),
+    (r"\bg[üu]ey\b|\bwey\b", "hombre"),
 ]
 
 
@@ -480,8 +596,8 @@ FIJOS = {
     "buena onda": "amable", "mala onda": "desagradable",
     "bájale de huevos": "cálmate", "bájale dos rayitas": "cálmate un poco",
     "bájale de crema a tus tacos": "no exageres",
-    "ahí la llevamos": "vamos más o menos bien", "ahí la llevo": "voy más o menos bien",
-    "al chas chas": "al contado", "a darle que es mole de olla": "manos a la obra",
+    "ahí la llevamos": "estamos más o menos bien", "ahí la llevo": "estoy más o menos bien",
+    "al chas chas": "al contado", "a darle que es mole de olla": "empecemos a trabajar",
     "a ver si como roncas duermes": "a ver si haces lo que dices",
     "con todo y chivas": "con todas sus cosas", "cuando las ranas críen pelo": "nunca",
     "de a gratis": "gratis", "de a tiro": "completamente", "de perdis": "por lo menos",
@@ -489,7 +605,7 @@ FIJOS = {
     "de la cachetada": "muy mal", "hecho la mocha": "muy rápido", "hecho madres": "muy rápido",
     "me lleva la que me trajo": "estoy en un gran problema",
     "me lleva el tren": "estoy en un gran problema", "me lleva la chingada": "estoy en un gran problema",
-    "llévatela tranquila": "tómalo con calma", "ni fu ni fa": "ni bien ni mal",
+    "llévatela tranquila": "no te preocupes", "ni fu ni fa": "ni bien ni mal",
     "ni yendo a bailar a chalma": "de ninguna manera",
     "no hay de queso, nomás de papa": "no hay lo que pides",
     "no me cuadra": "no me convence", "no tiene llenadera": "nunca está satisfecho",
@@ -541,11 +657,11 @@ _AMPLIACION: list[tuple[str, object]] = [
     (r"\botro\s+rollo\b(?!\s+de\b)", "otro asunto"),             # "otro rollo de papel" no
     (r"\b(estoy|estaba|está|andaba|ando|anda|quedó|quedé|acabó|acabé|terminó|terminé)\s+hasta\s+atrás\b",
      r"\1 muy borracho"),
-    (r"\b(es|fue|son|está)\s+una\s+chinga\b", r"\1 muy cansado"),
+    (r"\b(es|fue|son|está)\s+una\s+chinga\b", r"\1 muy agotador"),
     (r"\bchingarle\b", "trabajar duro"),
     (r"\bpa'\s*", "para "),
     # verbos
-    _verbal(DAR, r"el\s+ancho", ESTAR, " a la altura"),
+    _verbal(DAR, r"el\s+ancho", SER, " suficientemente bueno"),
     _verbal(DAR, r"el\s+viejazo", ("envejec", "er"), " de golpe"),
     _verbal(PONER, r"los\s+cuernos", SER, " infiel"),
     _verbal(PONER, r"gorro", ("molest", "ar")),
@@ -561,7 +677,7 @@ _AMPLIACION: list[tuple[str, object]] = [
     _verbal(("estir", "ar"), r"la\s+pata", ("fallec", "er")),
     _verbal(("aguant", "ar"), r"vara", ("aguant", "ar"), " la presión"),
     _verbal(("ech", "ar"), r"porras", ("anim", "ar")),
-    _verbal(("ech", "ar"), r"carrilla", ("molest", "ar")),
+    _verbal(("ech", "ar"), r"carrilla", ("burl", "ar"), quitar_reflexivo=True),
     _verbal(("ech", "ar"), r"(?:relajo|desmadre)", ("brome", "ar")),
     _verbal(("ech", "ar"), r"(?:un\s+)?taco\s+de\s+ojo", ("mir", "ar"), " a gente atractiva",
             quitar_reflexivo=True),
@@ -578,7 +694,7 @@ _AMPLIACION: list[tuple[str, object]] = [
     _verbal(("encuer", "ar"), "", ("desnud", "ar")),
     _verbal(("piste", "ar"), "", ("beb", "er"), " alcohol"),
     _verbal(("madre", "ar"), "", ("golpe", "ar")),
-    _verbal(("pendeje", "ar"), "", ("floje", "ar")),
+    _verbal(("pendeje", "ar"), "", ("holgazane", "ar")),
     (r"\bcolg(ó|aron|ar)\s+los\s+tenis\b",
      lambda m: _con_mayuscula(m.group(0), {"ó": "falleció", "aron": "fallecieron", "ar": "fallecer"}[m.group(1).lower()])),
     (r"\btron(é|aste|ó|amos|aron)\s+(el|la)\s+(examen|materia|clase|parcial|final)\b", r"reprob\1 \2 \3"),
@@ -652,9 +768,56 @@ _PALABRAS_NUEVAS = _palabras({
     "jetón": "dormido", "jetona": "dormida", "cuico": "policía", "cuicos": "policías",
 })
 
-# La ampliación va al principio (son frases largas y específicas) y las
-# palabras sueltas nuevas al final, antes de la regla de "güey".
-_REGLAS_TEXTO = _AMPLIACION + _REGLAS_TEXTO[:-1] + [_PALABRAS_NUEVAS, _REGLAS_TEXTO[-1]]
+# =========================================================
+# EXPRESIONES HECHAS DEL ESPAÑOL GENERAL (no solo mexicanas)
+# =========================================================
+# Las frases 4 y 5 del profesor no tienen modismos mexicanos pero sí
+# expresiones hechas que TranslateGemma traduce literal ("rascarnos la
+# barriga", "hacer de tripas corazón", "un ojo de la cara") y una ironía.
+
+TENDER = _irregular("tiendo", "tiendes", "tiende", "tendemos", "tienden", "tendí", "tendiste", "tendió",
+                    "tendimos", "tendieron", "tender", "tendiendo", "tendía", "tendías", "tendíamos",
+                    "tendían", "tendido", "tienda", "tiendas", "tendamos", "tiendan")
+
+_LLEGAR = {"eres": "Llegas", "es": "Llega", "son": "Llegan", "sois": "Llegáis"}
+_HABLAR_CLARO = {"tengo": "hablo", "tienes": "hablas", "tiene": "habla", "tenemos": "hablamos",
+                 "tienen": "hablan"}
+
+_GENERALES: list[tuple[str, object]] = [
+    # ironía: "¡Qué puntual eres! ... llevamos una hora esperándote" = llegas tarde.
+    # Solo si la misma frase habla de estar esperando; si no, es un elogio.
+    (r"¡\s*qu[ée]\s+puntual\s+(eres|es|son|sois)\s*!(?=.{0,80}\besper(?:ándote|ándolo|ándola|ándolos|ándote|ando)\b)",
+     lambda m: f"¡{_LLEGAR[m.group(1).lower()]} muy tarde!"),
+    (r"\bapenas\s+(llevamos|llevo|lleva|llevan)\b(?=[^.!?]{0,40}\besper)", r"ya \1"),
+    (r"(?<=,)\s*total\s*,", " de todos modos,"),
+    (r"\btodo\s+el\s+tiempo\s+del\s+mundo\b", "muchísimo tiempo"),
+    (r"\bno\s+hay\s+mal\s+que\s+por\s+bien\s+no\s+venga\b", "de algo malo siempre sale algo bueno"),
+    (r"\bpor\s+si\s+las\s+moscas\b", "por si acaso"),
+    (r"\bde\s+buenas\s+a\s+primeras\b", "de repente"),
+    (r"\b(est\w*)\s+entre\s+la\s+espada\s+y\s+la\s+pared\b", r"\1 en una situación muy difícil"),
+    (r"\b(est\w*)\s+en\s+las\s+nubes\b", r"\1 distraído"),
+    (r"\b(es|son|fue|era|será|está|estuvo)\s+pan\s+comido\b", r"\1 muy fácil"),
+    (r"\b(llueve|llovía|llovió|lloverá|lloviendo)\s+a\s+cántaros\b", r"\1 muchísimo"),
+    (r"\bno\s+(tengo|tienes|tiene|tenemos|tienen)\s+pelos\s+en\s+la\s+lengua\b",
+     lambda m: _con_mayuscula(m.group(0), _HABLAR_CLARO[m.group(1).lower()] + " con total franqueza")),
+    (r"\b(cuesta|cuestan|costó|costaron|costaba|costaban|costado|costar|cueste|cuesten|costaría|costará)"
+     r"\s+un\s+(?:ojo(?:\s+de\s+la\s+cara)?|riñón)\b", r"\1 muchísimo"),
+    (r"\bun\s+ojo\s+de\s+la\s+cara\b", "muchísimo"),
+    # con verbo (se conjugan solos, también "dándome", "tomándome")
+    _verbal(TENDER, r"la\s+mano\b(?!\s+para\s+salud)", ("ayud", "ar")),  # saludar de mano no
+    _verbal(DAR, r"la\s+espalda", ("abandon", "ar")),
+    _verbal(HACER, r"de\s+tripas\s+coraz[óo]n", SER, " valiente"),
+    _verbal(HACER, r"de\s+rogar", ("tard", "ar"), " a propósito", quitar_reflexivo=True),
+    _verbal(("rasc", "ar"), r"la\s+(?:barriga|panza)", ("holgazane", "ar"), quitar_reflexivo=True),
+    _verbal(("met", "er"), r"la\s+pata", ("comet", "er"), " un error"),
+    _verbal(("tom", "ar"), r"el\s+pelo", ("engañ", "ar")),
+    _verbal(DAR, r"gato\s+por\s+liebre", ("engañ", "ar")),
+]
+
+# Primero las expresiones generales y la ampliación (frases largas y
+# específicas); las palabras sueltas nuevas al final, antes de "güey".
+_REGLAS_TEXTO = (_GENERALES + _AMPLIACION + _REGLAS_TEXTO[:-2]
+                 + [_PALABRAS_NUEVAS, *_REGLAS_TEXTO[-2:]])
 
 
 def _compilar():
@@ -704,13 +867,15 @@ def interpretar(frase: str) -> tuple[str, list[tuple[str, str]]]:
 PRUEBAS = [
     # la frase del profesor y variaciones
     ("Ahorita que llegue, échame la mano con el trabajo, porque me agarraron en curva y ya me anda comiendo el mandado.",
-     "Cuando llegue, ayúdame con el trabajo, porque me tomaron desprevenido y ya me está ganando."),
+     "Cuando llegue, ayúdame con el trabajo, porque me sorprendieron sin estar preparado y ya alguien se me está adelantando."),
     ("Nos agarró en curva el examen y ya nos anda comiendo el mandado.",
-     "Nos tomó desprevenido el examen y ya nos está ganando."),
+     "Nos sorprendió sin estar preparados el examen y ya alguien se nos está adelantando."),
     ("Écheme la manita con esto.", "Ayúdeme con esto."),
     ("Me echaron la mano mis cuates.", "Me ayudaron mis amigos."),
-    ("Ya le comieron el mandado a mi primo.", "Ya le ganaron a mi primo."),
-    ("Me agarraron bien en curva.", "Me tomaron desprevenido."),
+    ("Ya le comieron el mandado a mi primo.", "Ya se le adelantaron a mi primo."),
+    ("No me comas el mandado.", "No te me adelantes."),
+    ("Me agarraron bien en curva.", "Me sorprendieron sin estar preparado."),
+    ("La agarró en curva.", "La sorprendió sin estar preparada."),
     # verbos conjugados
     ("Le tiró la onda a Ana.", "Le coqueteó a Ana."),
     ("Le va a tirar la onda.", "Le va a coquetear."),
@@ -718,8 +883,13 @@ PRUEBAS = [
     ("No agarré la onda.", "No entendí."),
     ("¿Agarras la onda?", "¿Entiendes?"),
     ("Me sacó de onda lo que dijiste.", "Me confundió lo que dijiste."),
-    ("Me eché la hueva todo el día.", "Flojeé todo el día."),
-    ("Me dio el avión.", "Me siguió la corriente."),
+    ("Me eché la hueva todo el día.", "Holgazaneé todo el día."),
+    ("Me dio el avión.", "Fingió escucharme."),
+    ("Les dimos el avión.", "Fingimos escucharlos."),
+    ("Le dimos el avión al profe.", "Fingimos escuchar al profe."),
+    ("Me estás comiendo el mandado.", "Te me estás adelantando."),
+    ("Güey, ¿me haces un paro?", "Amigo, ¿me ayudas?"),
+    ("Dale el avión.", "Finge escucharlo."),
     ("Nos dieron atole con el dedo.", "Nos engañaron."),
     ("¿Me das un aventón?", "¿Me llevas en coche?"),
     ("Me hice bolas con la tarea.", "Me confundí con la tarea."),
@@ -727,11 +897,14 @@ PRUEBAS = [
     ("Me puse las pilas.", "Me esforcé."),
     ("Ponte las pilas.", "Esfuérzate."),
     ("Échale ganas.", "Esfuérzate."),
-    ("Le eché ganas al examen.", "Me esforcé al examen."),
+    ("Le eché ganas al examen.", "Me esforcé en el examen."),
+    ("Échale ganas a la escuela.", "Esfuérzate en la escuela."),
     ("Te pasaste de lanza.", "Abusaste."),
-    ("No te rajes.", "No te eches para atrás."),
+    ("No te rajes.", "No te rindas."),
+    ("Se rajó a la mera hora.", "Se rindió en el último momento."),
     ("Me cayó el veinte hasta ayer.", "Entendí hasta ayer."),
-    ("Ese tipo me cae gordo.", "Ese tipo me cae muy mal."),
+    ("Ese tipo me cae gordo.", "Ese tipo me desagrada mucho."),
+    ("Me cayeron gordos.", "Me desagradaron mucho."),
     ("No me pela.", "No me hace caso."),
     ("Me pelé temprano.", "Me fui temprano."),
     ("Se me hace agua la boca.", "Se me antoja mucho."),
@@ -749,11 +922,16 @@ PRUEBAS = [
     ("Es bien codo.", "Es muy tacaño."),
     ("Gana mucha lana.", "Gana mucho dinero."),
     ("Tengo una bronca.", "Tengo un problema."),
-    ("Dame chance.", "Dame oportunidad."),
+    ("Dame chance.", "Dame una oportunidad."),
     ("Me gustó un chorro.", "Me gustó mucho."),
     ("Había un buen de gente.", "Había un montón de gente."),
     ("No mames, ¿neta?", "No puede ser, ¿en serio?"),
-    ("¿Qué onda, güey?", "¿Qué tal, tipo?"),
+    ("¿Qué onda, güey?", "¿Qué tal, amigo?"),
+    ("Ese güey me debe dinero.", "Ese hombre me debe dinero."),
+    ("Es bien buzo.", "Es muy astuto."),
+    ("Ponte buza.", "Ponte atenta."),
+    ("Ya valimos.", "Ya no tenemos salvación."),
+    ("Nos estuvimos cotorreando.", "Nos estuvimos conversando."),
     ("Nos fuimos de pinta.", "Nos fuimos de paseo en lugar de ir a clases."),
     ("Vamos por unas chelas al antro.", "Vamos por unas cervezas al club nocturno."),
     # TRAMPAS: no deben cambiar
@@ -777,7 +955,7 @@ PRUEBAS = [
     ("Me hizo el paro con la tarea.", "Me ayudó con la tarea."),
     ("Me tiró a león.", "Me ignoró."),
     ("Me saca la vuelta.", "Me evita."),
-    ("No da el ancho.", "No está a la altura."),
+    ("No da el ancho.", "No es suficientemente bueno."),
     ("Le puso los cuernos.", "Le fue infiel."),
     ("Ya estiró la pata.", "Ya falleció."),
     ("Me pone gorro.", "Me molesta."),
@@ -820,6 +998,30 @@ PRUEBAS = [
     ("Le partió la madre.", "Le golpeó muy fuerte."),
     ("Acabó hasta atrás.", "Acabó muy borracho."),
     ("No le hace.", "No importa."),
+    # expresiones del español general (frases 4 y 5 del profesor)
+    ("¡Qué puntual eres! Apenas llevamos una hora esperándote. Pero no te preocupes, total, tenemos todo "
+     "el tiempo del mundo para rascarnos la barriga mientras tú te haces de rogar.",
+     "¡Llegas muy tarde! Ya llevamos una hora esperándote. Pero no te preocupes, de todos modos, tenemos "
+     "muchísimo tiempo para holgazanear mientras tú tardas a propósito."),
+    ("Si hubiera sabido que quien me tendió la mano terminaría dándome la espalda, habría hecho de tripas "
+     "corazón y seguido adelante, aunque me hubiera costado un ojo de la cara; después de todo, no hay mal "
+     "que por bien no venga.",
+     "Si hubiera sabido que quien me ayudó terminaría abandonándome, habría sido valiente y seguido "
+     "adelante, aunque me hubiera costado muchísimo; después de todo, de algo malo siempre sale algo bueno."),
+    ("Me estás tomando el pelo.", "Me estás engañando."),
+    ("Metí la pata.", "Cometí un error."),
+    ("Estoy hasta las narices.", "Estoy harto."),
+    ("No tiene pelos en la lengua.", "Habla con total franqueza."),
+    ("Está lloviendo a cántaros.", "Está lloviendo muchísimo."),
+    ("El examen fue pan comido.", "El examen fue muy fácil."),
+    ("Siempre está en las nubes.", "Siempre está distraído."),
+    ("Lleva paraguas por si las moscas.", "Lleva paraguas por si acaso."),
+    # trampas de las expresiones generales
+    ("Le tendió la mano para saludarlo.", None),
+    ("¡Qué puntual eres! Llegaste antes que todos.", None),
+    ("Apenas llevamos dos días en la ciudad.", None),
+    ("Total, son cinco pesos.", None),
+    ("Me duele la espalda.", None),
     # trampas de la ampliación
     ("El cura de la iglesia es amable.", None),
     ("Pescamos una trucha en el río.", None),
