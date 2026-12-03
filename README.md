@@ -90,6 +90,40 @@ frase: `python modismos.py "frase"`.
 **Límite:** solo reconoce los modismos que tiene; uno que no esté pasa sin
 cambio y se traduce literal, como antes.
 
+### Resultados con las 5 frases del profesor (Colab, GPU T4, 3-dic)
+
+`salidas/resumen_por_paso_profe.csv`, `resultados_cadena_profe.csv` y
+`similitud_por_paso_profe.png`. Cadena es → pt → ja → ko → hi → es, con el paso 0.
+La similitud se mide contra la frase con los modismos en español neutro.
+
+| Paso | Ingenua (LaBSE) | Re-anclada (LaBSE) | Mínima re-anclada | Arriba del umbral (re-anclada) |
+|---|---|---|---|---|
+| 1 portugués | 0.929 | 0.931 | 0.890 | 5 de 5 |
+| 2 japonés | 0.820 | 0.835 | 0.709 | 4 de 5 |
+| 3 coreano | 0.819 | 0.852 | 0.798 | 5 de 5 |
+| 4 hindi | 0.763 | 0.845 | 0.801 | 5 de 5 |
+| **5 español (final)** | **0.759** | **0.889** | **0.816** | **5 de 5** |
+
+- **La frase de los modismos ya no se pierde.** Antes, con reemplazos que eran
+  otras expresiones hechas, terminaba en 0.733 con 4 de 5 pasos bajo el umbral.
+  Ahora termina en **0.881** y todos los pasos quedan arriba. La cadena ingenua
+  la pierde (0.512: *"Cuando lleguen, indiquen si necesitan ayuda..."*).
+- **Ninguna frase del profesor queda bajo el umbral al final** con la cadena
+  re-anclada (mínima 0.816). Con la ingenua, 2 de 5 quedan abajo.
+- El paso difícil sigue siendo el **japonés** (0.709 en la frase de los
+  modismos), y el re-anclaje lo corrige en coreano e hindi (3 pasos corregidos
+  desde el original en total).
+- Frases finales (re-anclada):
+  - *"Si mañana no llueve, iré al mercado a comprar algunas frutas."* (0.891)
+  - *"Me senté en el banco frente al banco, esperando la aprobación del préstamo."* (0.974)
+  - *"Cuando llegue, por favor, ayúdenme con el trabajo, ya que he llegado de forma inesperada y alguien ya está trabajando en ello."* (0.881)
+  - *"¡Llegaron muy tarde! Ya he estado esperando durante una hora. Pero no se preocupen, ustedes llegaron intencionalmente tarde, así que pueden relajarse y disfrutar del tiempo."* (0.816)
+  - *"Si hubiera sabido que la persona que me ayudó me abandonaría, habría sido más fuerte y habría seguido adelante, aunque hubiera sido muy difícil; al final, incluso en las situaciones más difíciles, siempre hay algo positivo."* (0.882)
+- Limitaciones que se ven: en la frase 3 el matiz *"me sorprendieron sin estar
+  preparado"* regresa como *"he llegado de forma inesperada"*, y en la 4 se
+  pierde la ironía fina (*"tenemos muchísimo tiempo para holgazanear"*). La
+  similitud captura la idea general, no cada matiz.
+
 ## Cambios de la versión 2
 
 - **Latín → portugués y japonés** (indicación del profesor). Lo del latín
