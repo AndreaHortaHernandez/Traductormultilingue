@@ -9,6 +9,46 @@ mismo** que la frase original. El profesor define la cadena el día de la clase.
 español → portugués → japonés → coreano → hindi → español   (por defecto)
 ```
 
+## Cambio de la versión 3: modismos mexicanos (paso 0)
+
+Con las frases del profesor (`frases_profe.txt`) falló la de los modismos:
+*"Ahorita que llegue, échame la mano con el trabajo, porque me agarraron en
+curva y ya me anda comiendo el mandado."* TranslateGemma la traducía palabra
+por palabra, y el re-anclaje lo empeoraba: LaBSE y el chrF de ida y vuelta
+comparan contra la frase **literal**, así que premiaban la traducción literal
+que regresaba con las mismas palabras aunque ya no significara lo mismo.
+
+Ahora, antes de la cadena, `modismos.py` reescribe los modismos en español
+neutro (como un traductor humano: primero entender y luego traducir), y la
+cadena traduce esa versión y se re-ancla a ella (`config.INTERPRETAR_MODISMOS`):
+
+```
+Ahorita que llegue, échame la mano con el trabajo, porque me agarraron en curva y ya me anda comiendo el mandado.
+→ Cuando llegue, ayúdame con el trabajo, porque me tomaron desprevenido y ya me está ganando.
+```
+
+Son 326 reglas con expresiones regulares: frases fijas (*buena onda, ya chole,
+sepa la bola, me lleva el tren*...), modismos con verbo (*tirar la onda, dar el
+avión, hacer el paro, poner los cuernos, estirar la pata*...), estados (*ando
+crudo, estoy hecho bolas, acabó hasta atrás*), valoraciones (*está papa, de poca
+madre, me cae gordo*), dinero (*lana, feria, varo*) y palabras sueltas (*chamba,
+morro, chilango, tianguis, metiche*...). Los modismos con verbo se **conjugan
+solos**: se da el verbo del modismo y el del reemplazo y se generan ~20 formas
+de cada uno, así *le tiró / le tira / le va a tirar la onda* → *le coqueteó /
+le coquetea / le va a coquetear*. Las palabras con doble sentido solo se cambian
+donde no hay duda (*estuvo bien padre* sí; *es padre de tres hijos*, *la carne
+está cruda*, *un chorro de agua* no).
+
+`python modismos.py --probar` corre 129 pruebas: 98 modismos y 31 trampas que
+**no** deben cambiar (*el cura de la iglesia, una trucha en el río, la feria del
+pueblo, eso no le hace daño, se sentó hasta atrás del salón*...); pasan todas. Además, de las 45 frases normales de
+`frases_prueba.txt` y `frases_complejas.txt` no se modifica ninguna. La interfaz
+y `python Traductor.py traducir` muestran el paso 0 con cada cambio. Para una
+frase: `python modismos.py "frase"`.
+
+**Límite:** solo reconoce los modismos que tiene; uno que no esté pasa sin
+cambio y se traduce literal, como antes.
+
 ## Cambios de la versión 2
 
 - **Latín → portugués y japonés** (indicación del profesor). Lo del latín

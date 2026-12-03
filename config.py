@@ -166,6 +166,13 @@ CORREGIR_DERIVA = True
 # Con 0 se desactiva (y no se traducen de vuelta todos los candidatos).
 PESO_IDA_Y_VUELTA = 0.5
 
+# Paso 0: antes de la cadena, los modismos mexicanos ("me agarraron en curva",
+# "me anda comiendo el mandado", "échame la mano") se reescriben en español
+# neutro con modismos.py, y cada paso se re-ancla a esa versión. TranslateGemma
+# los traducía literal y el re-anclaje premiaba esa traducción literal, porque
+# regresaba con las mismas palabras que la frase original.
+INTERPRETAR_MODISMOS = True
+
 # =========================================================
 # DATOS DE OPUS (https://opus.nlpl.eu) — corpus paralelos: frases con su traducción
 # =========================================================

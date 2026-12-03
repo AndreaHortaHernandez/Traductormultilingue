@@ -20,6 +20,12 @@ Ida y vuelta: LaBSE no distingue "quiero" de "quisiera / me gustaría", así
 que con config.PESO_IDA_Y_VUELTA > 0 cada candidata se traduce además de
 vuelta al español y se premia la que regresa con las mismas palabras que la
 original (chrF). Así no se cuela, p. ej., la forma cortés del coreano.
+
+Paso 0, modismos (config.INTERPRETAR_MODISMOS, modismos.py): los modismos
+mexicanos ("me agarraron en curva", "échame la mano") se reescriben en
+español neutro antes de traducir, y la cadena se re-ancla a esa versión. Si
+se re-anclara a la frase literal, LaBSE y chrF premiarían justo la traducción
+literal que pierde el significado.
 """
 
 import unicodedata
@@ -29,6 +35,7 @@ from sacrebleu.metrics import CHRF
 
 import config
 from modelos import Traductor, Verificador
+from modismos import interpretar
 
 _CHRF = CHRF()
 
@@ -63,6 +70,7 @@ def traducir_en_cadena(
     corregir_deriva: bool = config.CORREGIR_DERIVA,
     peso_ida_y_vuelta: float | None = None,
     umbral: float | None = None,
+    interpretar_modismos: bool | None = None,
 ) -> list[Paso]:
     """
     Con num_candidatos=1 y corregir_deriva=False es la cadena "ingenua" (cada
@@ -78,6 +86,10 @@ def traducir_en_cadena(
     # igual pero son otros caracteres; en NFC "é" es un solo carácter y el
     # chrF de ida y vuelta no los cuenta como diferencias.
     frase = unicodedata.normalize("NFC", frase).strip()
+    if config.INTERPRETAR_MODISMOS if interpretar_modismos is None else interpretar_modismos:
+        # Desde aquí "frase" es la versión con los modismos en español neutro:
+        # es lo que se traduce y contra lo que se re-ancla cada paso.
+        frase, _ = interpretar(frase)
     cadena = completar_cadena(cadena)
     pasos = []
     texto_actual, idioma_actual = frase, config.IDIOMA_ORIGEN
@@ -147,6 +159,12 @@ def traducir_en_cadena(
 
 def imprimir_pasos(frase: str, pasos: list[Paso]) -> None:
     print(f"\nOriginal ({config.IDIOMAS[config.IDIOMA_ORIGEN]}): {frase}")
+    if config.INTERPRETAR_MODISMOS:
+        interpretada, cambios = interpretar(unicodedata.normalize("NFC", frase).strip())
+        if cambios:
+            print(f"\n0. Modismos en español neutro: {interpretada}")
+            for viejo, nuevo in cambios:
+                print(f"   «{viejo}» → «{nuevo}»")
     for paso in pasos:
         aviso = ""
         if paso.corregido:

@@ -26,6 +26,7 @@ import pandas as pd
 import config
 from cadena import completar_cadena, traducir_en_cadena
 from modelos import con_pivote
+from modismos import interpretar
 
 COLUMNAS = ["Paso", "De → a", "Traducción", "De vuelta al español", "Similitud", "Estado"]
 
@@ -147,6 +148,14 @@ def crear_interfaz(traductor, verificador) -> gr.Blocks:
             f"**{min(p.similitud for p in pasos):.3f}** · pasos corregidos **{corregidos}** · "
             f"{time.time() - inicio:.0f} s"
         )
+        if config.INTERPRETAR_MODISMOS:
+            interpretada, cambios = interpretar(frase)
+            if cambios:
+                lista = ", ".join(f"«{viejo}» → «{nuevo}»" for viejo, nuevo in cambios)
+                resumen = (
+                    f"**Paso 0, modismos en español neutro:** {interpretada}\n\n"
+                    f"<small>{lista}. La cadena traduce esta versión y se re-ancla a ella.</small>\n\n"
+                ) + resumen
         if comparar:
             resumen += f"\n\nCadena ingenua: similitud final **{ingenua[-1].similitud:.3f}**."
         return resumen, _tabla(pasos, umbral), _grafica(series, cadena, umbral)
