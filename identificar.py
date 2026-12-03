@@ -132,6 +132,25 @@ class ArcFace:
         return v / np.linalg.norm(v, axis=1, keepdims=True)
 
 
+def _bloque(ci: int, co: int) -> nn.Sequential:
+    return nn.Sequential(
+        nn.Conv2d(ci, co, 3, padding=1, bias=False), nn.BatchNorm2d(co), nn.ReLU(inplace=True),
+        nn.Conv2d(co, co, 3, padding=1, bias=False), nn.BatchNorm2d(co), nn.ReLU(inplace=True),
+        nn.MaxPool2d(2))
+
+
+class CNNCero(nn.Module):
+    """La CNN desde cero (C) del notebook, por si el ensamble la elige."""
+
+    def __init__(self, n_clases: int):
+        super().__init__()
+        self.features = nn.Sequential(_bloque(3, 32), _bloque(32, 64), _bloque(64, 128), _bloque(128, 256))
+        self.head = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(0.4), nn.Linear(256, n_clases))
+
+    def forward(self, x):
+        return self.head(self.features(x))
+
+
 def _softmax(z: np.ndarray) -> np.ndarray:
     z = z - z.max(1, keepdims=True)
     e = np.exp(z)
@@ -163,6 +182,8 @@ class Ensamble:
         elif nombre == "B2_resnet18_ft":
             red = torchvision.models.resnet18(weights=None)
             red.fc = nn.Linear(red.fc.in_features, n)
+        elif nombre == "C_cnn_cero":
+            red = CNNCero(n)
         else:
             raise ValueError(f"Modelo no soportado: {nombre}")
         guardado = torch.load(ruta, map_location="cpu", weights_only=False)
