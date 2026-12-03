@@ -74,7 +74,14 @@ class Alineador:
         """Devuelve [(cara RGB 112x112 uint8, caja x, y, ancho, alto)], de la más grande a la más chica."""
         alto, ancho = bgr.shape[:2]
         self.detector.setInputSize((ancho, alto))
-        _, detecciones = self.detector.detect(bgr)
+        # Con disfraz (lentes oscuros, cubrebocas) el detector puede no encontrar la cara al primer intento:
+        # se vuelve a buscar con umbrales más permisivos.
+        for umbral in (0.7, 0.45, 0.25):
+            self.detector.setScoreThreshold(umbral)
+            _, detecciones = self.detector.detect(bgr)
+            if detecciones is not None and len(detecciones):
+                break
+        self.detector.setScoreThreshold(0.7)
         salida = []
         for d in [] if detecciones is None else detecciones:
             caja = tuple(int(v) for v in d[:4])
@@ -208,11 +215,14 @@ def _leer(ruta: Path) -> np.ndarray | None:
     return cv2.imdecode(datos, cv2.IMREAD_COLOR) if datos.size else None
 
 
-def _etiqueta(img: np.ndarray, caja, texto: str) -> None:
+def _etiqueta(img: np.ndarray, caja, texto: str, color=(80, 200, 80)) -> None:
     x, y, w, h = caja
-    cv2.rectangle(img, (x, y), (x + w, y + h), (80, 200, 80), 2)
-    cv2.putText(img, texto, (x, max(20, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4, cv2.LINE_AA)
-    cv2.putText(img, texto, (x, max(20, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    k = max(1.0, max(img.shape[:2]) / 800)   # letra más grande en fotos grandes de celular
+    g = max(1, int(round(k)))
+    cv2.rectangle(img, (x, y), (x + w, y + h), color, 2 * g)
+    pos = (x, max(int(25 * k), y - int(8 * k)))
+    cv2.putText(img, texto, pos, cv2.FONT_HERSHEY_SIMPLEX, 0.7 * k, (0, 0, 0), 4 * g, cv2.LINE_AA)
+    cv2.putText(img, texto, pos, cv2.FONT_HERSHEY_SIMPLEX, 0.7 * k, (255, 255, 255), g + 1, cv2.LINE_AA)
 
 
 def _caras_de(img: np.ndarray, alineador: Alineador):
@@ -226,29 +236,49 @@ def fotos(rutas: list[Path], ensamble: Ensamble, guardar: Path | None, por_model
     alineador = Alineador(recorte)
     archivos = []
     for r in rutas:
-        archivos += sorted(p for p in r.rglob("*") if p.suffix.lower() in EXTENSIONES) if r.is_dir() else [r]
+        archivos += sorted(p for p in r.rglob("*") if p.suffix.lower() in EXTENSIONES
+                           and not p.stem.endswith("_identificada")) if r.is_dir() else [r]
+    otros = sorted({p.suffix.lower() for r in rutas if r.is_dir() for p in r.rglob("*.*")} - EXTENSIONES - {".csv", ".txt"})
+    if otros:
+        print(f"OJO: hay archivos que no se leen ({', '.join(otros)}); pásalos a .jpg (p. ej. mándalos por WhatsApp).")
     if guardar:
         guardar.mkdir(parents=True, exist_ok=True)
+    filas = []
+    print()
     for ruta in archivos:
         img = _leer(ruta)
         if img is None:
             print(f"{ruta.name}: no se pudo leer")
+            filas.append(dict(foto=ruta.name, cara="", persona="NO SE PUDO LEER", confianza=""))
             continue
         caras = _caras_de(img, alineador)
         if not caras:
             print(f"{ruta.name}: no se encontró ninguna cara")
+            filas.append(dict(foto=ruta.name, cara="", persona="SIN CARA", confianza=""))
             continue
         resultados = ensamble.identificar(np.stack([c for c, _ in caras]))
         for k, ((_, caja), r) in enumerate(zip(caras, resultados)):
-            cara = f" (cara {k + 1})" if len(caras) > 1 else ""
-            otras = ", ".join(f"{p} {c:.0%}" for p, c in r["top"][1:])
+            # La cara más grande es la persona de la foto; las demás suelen ser del fondo.
+            cara = "" if len(caras) == 1 else (" (cara principal)" if k == 0 else f" (otra cara {k}, fondo)")
+            otras = ", ".join(f"{p} {c:.1%}" for p, c in r["top"][1:])
             print(f"{ruta.name}{cara}: {r['persona']} con {r['confianza']:.1%} de confianza   [luego: {otras}]")
             if por_modelo:
                 for m, (p, c) in r["por_modelo"].items():
                     print(f"      {m:16s} {p} {c:.1%}")
-            _etiqueta(img, caja, f"{r['persona']} {r['confianza']:.0%}")
+            _etiqueta(img, caja, f"{r['persona']} {r['confianza']:.1%}",
+                      (80, 200, 80) if k == 0 else (160, 160, 160))
+            filas.append(dict(foto=ruta.name, cara="principal" if k == 0 else f"fondo {k}", persona=r["persona"],
+                              confianza=f"{r['confianza']:.1%}",
+                              segunda=f"{r['top'][1][0]} {r['top'][1][1]:.1%}",
+                              tercera=f"{r['top'][2][0]} {r['top'][2][1]:.1%}"))
         if guardar:
             cv2.imencode(".jpg", img)[1].tofile(str(guardar / f"{ruta.stem}_identificada.jpg"))
+    if guardar and filas:
+        import csv
+        with open(guardar / "resultados.csv", "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=["foto", "cara", "persona", "confianza", "segunda", "tercera"])
+            w.writeheader(); w.writerows(filas)
+        print(f"\nFotos marcadas y resultados.csv en: {guardar}")
 
 
 def camara(ensamble: Ensamble, indice: int = 0, recorte: str = "caja") -> None:

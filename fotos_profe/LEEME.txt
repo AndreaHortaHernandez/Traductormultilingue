@@ -1,0 +1,2 @@
+Pon aqui las fotos que mande el profe (.jpg o .png) y da doble clic en probar_fotos_profe.bat (una carpeta arriba).
+Los resultados salen en fotos_profe_resultados: cada foto con el nombre y el % encima, y resultados.csv.

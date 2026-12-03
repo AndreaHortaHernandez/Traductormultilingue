@@ -26,6 +26,10 @@ smoothing y sin calibrar no pasan de ~90 %).
 
 ## Identificar una foto con su confianza
 
+**Fotos del profe:** ponlas en `fotos_profe/` y da doble clic en `probar_fotos_profe.bat`. Sale cada foto con el nombre
+y el % encima, más `resultados.csv`, en `fotos_profe_resultados/`. Si la foto tiene más de una cara, la más grande
+es la persona (en verde); las demás son del fondo (en gris).
+
 ```
 pip install torch torchvision scikit-learn opencv-python onnxruntime joblib
 pip install facenet-pytorch --no-deps
