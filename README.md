@@ -8,17 +8,16 @@ Rama aparte del repo, solo con código (sin fotos: los datos se quedan en el Dri
 https://colab.research.google.com/github/AndreaHortaHernandez/Traductormultilingue/blob/p2-rostros/colab/Comparacion_rostros_Colab.ipynb
 
 1. **Entorno de ejecución → Cambiar tipo → GPU (T4).**
-2. En Drive, `escom_caras` con la **versión final de las fotos** debe estar en *Mi unidad* (si está en *Compartido
-   conmigo*: clic derecho → Organizar → Agregar acceso directo → Mi unidad). Si hay varias copias, pon la ruta de la
-   buena en `CARPETA_DRIVE` (sección 1).
-3. **Entorno de ejecución → Ejecutar todas.** Al montar Drive, elige la cuenta que tiene `escom_caras` y marca todas
-   las casillas.
-4. En la sección 3, revisa la línea `Manifest: ... | modificado ... | 29 personas | N caras`: que sea la versión final.
+2. Sube **`dataset_corregido.zip`** (la versión final de las fotos, tal cual, sin descomprimir) a *Mi unidad*. Si
+   alguien te lo compartió: clic derecho → Organizar → Agregar acceso directo → Mi unidad. El notebook lo encuentra
+   solo; si hay varias copias, pon la ruta del bueno en `DATASET` (sección 1).
+3. **Entorno de ejecución → Ejecutar todas.** Al montar Drive, elige tu cuenta y marca todas las casillas.
+4. En la sección 3 revisa que diga `dataset_corregido.zip`, **29 personas** y **29159 caras**.
 5. Tarda ~1.5–2 h. Al final (sección 12) se descargan dos zips; **pásalos al equipo**:
    - `resultados_comparacion_por_set.zip`: comparación, curvas, robustez, ensamble y confianza.
    - `p2_ensamble_rostros.zip` (~400 MB): el modelo final. Va en `p2/modelo_final/p2_ensamble_rostros/`.
 
-   Todo se queda también en el Drive, en `escom_caras/resultados_comparacion_por_set/`.
+   Todo se queda también en el Drive, en `resultados_comparacion_por_set/` junto al zip.
 
 Qué hace: compara A (ArcFace + Ridge/SVM/KNN), B1 (FaceNet afinado), B2 (ResNet-18 afinado) y C (CNN desde cero) con
 la misma división por sets, prueba robustez (lentes, gorra, cubrebocas, borrosa, poca luz, baja resolución), arma el
