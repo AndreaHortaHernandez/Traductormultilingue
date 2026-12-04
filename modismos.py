@@ -639,6 +639,11 @@ FIJOS = {
     "no seas gacho": "no seas malo", "no seas gacha": "no seas mala", "no sean gachos": "no sean malos",
     "no seas codo": "no seas tacaño", "no seas coda": "no seas tacaña", "no sean codos": "no sean tacaños",
     "ponte chango": "ponte atento", "pónganse changos": "pónganse atentos",
+    # imperativo con pronombre pegado (el _verbal de "changuitos" no lo cubre)
+    "hazme changuitos": "deséame suerte", "hazle changuitos": "deséale suerte",
+    "háganme changuitos": "deséenme suerte", "hágame changuitos": "deséeme suerte",
+    "aguántame tantito": "espérame un momento", "aguántenme tantito": "espérenme un momento",
+    "espérame tantito": "espérame un momento", "en lo que me desocupo": "mientras termino lo que estoy haciendo",
 }
 
 
@@ -667,7 +672,8 @@ _AMPLIACION: list[tuple[str, object]] = [
     _verbal(PONER, r"gorro", ("molest", "ar")),
     _verbal(HACER, r"(?:un\s+)?pancho", HACER, " un escándalo"),
     _verbal(HACER, r"de\s+chivo\s+los\s+tamales", ("engañ", "ar")),
-    _verbal(HACER, r"changuitos", ("cruz", "ar"), " los dedos"),
+    # "cruzar los dedos" es otro gesto; "desear suerte" es literal.
+    _verbal(HACER, r"changuitos", ("dese", "ar"), " suerte"),
     _verbal(HACER, r"ojo\s+de\s+hormiga", ("desaparec", "er")),
     _verbal(HACER, r"(?:el|un)\s+paro", ("ayud", "ar")),
     _verbal(("tir", "ar"), r"(?:el|un)\s+paro", ("ayud", "ar")),
@@ -743,6 +749,7 @@ _AMPLIACION: list[tuple[str, object]] = [
     (r"\b(?:varos|baros)\b", "pesos"),
     (r"\b(el|al|del)\s+gabacho\b",
      lambda m: _con_mayuscula(m.group(0), {"el": "", "al": "a ", "del": "de "}[m.group(1).lower()] + "Estados Unidos")),
+    (r"\btantito\b", "un poco"),
 ]
 
 _PALABRAS_NUEVAS = _palabras({
@@ -814,9 +821,136 @@ _GENERALES: list[tuple[str, object]] = [
     _verbal(DAR, r"gato\s+por\s+liebre", ("engañ", "ar")),
 ]
 
+# =========================================================
+# MODISMOS DE LAS PRUEBAS DEL EQUIPO (41 frases, dic 2026)
+# =========================================================
+# Los que la cadena tradujo literal o, peor, al revés: "se hizo de la vista
+# gorda" regresó como "nos vigiló" y "tiene mano izquierda" como "no tiene
+# habilidad".
+
+ACERTAR = _irregular("acierto", "aciertas", "acierta", "acertamos", "aciertan", "acerté", "acertaste",
+                     "acertó", "acertamos", "acertaron", "acertar", "acertando", "acertaba", "acertabas",
+                     "acertábamos", "acertaban", "acertado", "acierte", "aciertes", "acertemos", "acierten")
+DESCUBRIR = {**_formas("descubr", "ir"), "part": "descubierto"}
+
+_OBJETO_A_TONICO = {"me": "mí", "te": "ti", "le": "él", "lo": "él", "la": "ella", "nos": "nosotros",
+                    "les": "ellos", "los": "ellos", "las": "ellas"}
+_OBJETO_DIRECTO = {"le": "lo", "les": "los"}
+_TRAER_DESCONFIAR = {"trae": ("desconfía", "vigila"), "traen": ("desconfían", "vigilan"),
+                     "traía": ("desconfiaba", "vigilaba"), "traían": ("desconfiaban", "vigilaban"),
+                     "tiene": ("desconfía", "vigila"), "tienen": ("desconfían", "vigilan"),
+                     "traes": ("desconfías", "vigilas"), "traigo": ("desconfío", "vigilo")}
+
+
+def _ceja(m: re.Match) -> str:
+    """"el jefe nos trae entre ceja y ceja" -> "el jefe desconfía de nosotros y nos vigila"."""
+    p, v = m.group(1).lower(), m.group(2).lower()
+    desconfiar, vigilar = _TRAER_DESCONFIAR[v]
+    return _con_mayuscula(m.group(0), f"{desconfiar} de {_OBJETO_A_TONICO[p]} y "
+                                      f"{_OBJETO_DIRECTO.get(p, p)} {vigilar}")
+
+
+_ECHAR_HABLAR = {"echó": "habló", "echa": "habla", "echan": "hablan", "echaron": "hablaron",
+                 "echaste": "hablaste", "eché": "hablé", "echaba": "hablaba", "echando": "hablando"}
+
+
+def _echar_tierra(m: re.Match) -> str:
+    """"me echó tierra con la maestra" -> "habló mal de mí con la maestra"."""
+    p, aux, v = m.group(1).lower(), m.group(2) or "", m.group(3).lower()
+    return _con_mayuscula(m.group(0), f"{aux}{_ECHAR_HABLAR[v]} mal de {_OBJETO_A_TONICO[p]}")
+
+
+_ESTAR_AUX = "estoy|estás|está|estamos|están|ando|andas|anda|andamos|andan|estaba|estabas|estaban"
+
+
+def _dar_avion_aux(m: re.Match) -> str:
+    """"me estás dando el avión" -> "estás fingiendo escucharme" (el pronombre
+    va pegado a "escuchar"; antes quedaba "me estás fingiendo escuchar")."""
+    p, aux = m.group(1).lower(), m.group(2).lower()
+    return _con_mayuscula(m.group(0), f"{_ANDAR.get(aux, aux)} fingiendo escuchar{_OBJETO_DIRECTO.get(p, p)}")
+
+
+_CARGAR_ABUSAR = _mapa(("carg", "ar"), ("abus", "ar"))
+_CARGAR_SER = _mapa(("carg", "ar"), SER)
+_CARGAR_FORMAS = "|".join(sorted(map(re.escape, _CARGAR_ABUSAR), key=len, reverse=True))
+
+
+def _cargar_palo(m: re.Match) -> str:
+    """"cargar el palo" / "cargar la mano" = ser abusivo, pasarse con alguien.
+    Con pronombre dice con quién: "le cargó el palo" -> "abusó de él";
+    sin pronombre: "cargar el palo" -> "ser abusivo"."""
+    p, v = (m.group("p") or "").lower(), m.group("v").lower()
+    if m.group("a"):  # "le cargó el palo a su hermano" -> "abusó de su hermano"
+        return _con_mayuscula(m.group(0), _CARGAR_ABUSAR[v] + (" del" if m.group("a").lower() == "al" else " de"))
+    if p:
+        return _con_mayuscula(m.group(0), f"{_CARGAR_ABUSAR[v]} de {_OBJETO_A_TONICO[p]}")
+    return _con_mayuscula(m.group(0), _CARGAR_SER[v] + " abusivo")
+
+
+_PRUEBAS_EQUIPO: list[tuple[str, object]] = [
+    (r"\b(?:(?P<p>me|te|le|nos|les)\s+)?(?P<v>" + _CARGAR_FORMAS + r")\s+(?:el\s+(?:pinche\s+)?palo|la\s+mano)\b(?:\s+(?P<a>al?)\b)?",
+     _cargar_palo),
+    (r"\b(me|te|le|nos|les)\s+(" + _ESTAR_AUX + r")\s+dando\s+(?:el\s+)?avi[óo]n\b", _dar_avion_aux),
+    (r"\b(me|te|le|lo|la|nos|les|los|las)\s+(trae|traen|traía|traían|traes|traigo|tiene|tienen)"
+     r"\s+entre\s+ceja\s+y\s+ceja\b", _ceja),
+    (r"\b(me|te|le|nos|les)\s+((?:está|están|anda|andan)\s+)?(echó|echa|echan|echaron|echaste|eché|echaba|echando)"
+     r"\s+tierra\b", _echar_tierra),
+    _verbal(("cach", "ar"), r"en\s+la\s+movida", DESCUBRIR, " haciendo algo indebido"),
+    (r"\b(ir|va\s+a\s+ir|van\s+a\s+ir|fue|iba|irá|vaya)\s+como\s+en\s+feria\b", r"\1 muy mal"),
+    (r"\b(traigo|traes|trae|traemos|traen|tengo|tienes|tiene|tenemos|tienen)\s+la\s+cabeza\s+hecha\s+bolas\b",
+     lambda m: _con_mayuscula(m.group(0), {"traigo": "estoy", "tengo": "estoy", "traes": "estás",
+                                           "tienes": "estás", "trae": "está", "tiene": "está",
+                                           "traemos": "estamos", "tenemos": "estamos", "traen": "están",
+                                           "tienen": "están"}[m.group(1).lower()] + " confundido")),
+    (r"\bno\s+(doy|das|da|damos|dan|di|diste|dio|daba|daban)\s+(?:pie\s+con\s+bola|una(?=\s*(?:con|en)\b|\s*[.,;!?]|\s*$))",
+     lambda m: _con_mayuscula(m.group(0), "no " + _mapa(DAR, HACER)[m.group(1).lower()] + " nada bien")),
+    # sarcasmo: "clarísima como el agua de charco" = nada clara
+    (r"\b(quedó|quedaron|está|están|es|son|estuvo|fue)\s+clar(?:ísim)?([oa]s?)\s+como\s+(?:el\s+)?agua\s+de\s+charco\b",
+     lambda m: _con_mayuscula(m.group(0), f"no {m.group(1).lower()} nada clar{m.group(2).lower()}")),
+    _verbal(("tir", "ar"), r"la\s+toalla(?!\s+(?:al|en|sobre|por)\b)", ("abandon", "ar")),
+    (r"\ba\s+la\s+primera\s+de\s+cambio\b", "a la primera dificultad"),
+    _verbal(PONER, r"toda\s+la\s+carne\s+en\s+el\s+asador", ("arriesg", "ar"), " todo"),
+    (r"\ba\s+lo\s+hecho,?\s+pecho\b", "hay que aceptar las consecuencias de lo que ya pasó"),
+    (r"\b(estoy|estás|estamos|ando|andas|andamos|estaré|estarás|estaremos)\s+frit[oa]s?\b",
+     r"\1 en un gran problema"),
+    _verbal(DAR, r"en\s+el\s+clavo", ACERTAR),
+    (r"\b(sali[óo]|sale|salir|salen|salieron)\s+con\s+su\s+domingo\s+siete\b",
+     lambda m: _con_mayuscula(m.group(0), {"salió": "quedó", "salio": "quedó", "sale": "queda",
+                                           "salir": "quedar", "salen": "quedan", "salieron": "quedaron"}
+                              [m.group(1).lower()] + " embarazada sin estar casada")),
+    (r"\b((?:est|and)\w*)\s+(?:en\s+las\s+nubes|en\s+la\s+baba|en\s+la\s+luna|chiflando\s+en\s+la\s+loma)\b",
+     r"\1 distraído"),
+    _verbal(HACER, r"de\s+la\s+vista\s+gorda", FINGIR, " no ver", quitar_reflexivo=True),
+    (r"\b(tengo|tienes|tiene|tenemos|tienen|tenía|tenían|tener)\s+la\s+sart[ée]n\s+por\s+el\s+mango\b",
+     r"\1 el control"),
+    (r"\b((?:est|and)\w*)\s+de\s+capa\s+ca[íi]da\b", r"\1 desanimado"),
+    (r"\b(qued\w+)\s+con\s+los\s+brazos\s+cruzados\b", r"\1 sin hacer nada"),
+    (r"\b(tengo|tienes|tiene|tenemos|tienen|tenía|tenían|tener)\s+(?:mucha\s+)?mano\s+izquierda\b",
+     r"\1 mucha habilidad diplomática"),
+    (r"\b(ve|vaya|vayan|vamos|ir|va|fue|vete)\s+al\s+grano\b",
+     lambda m: _con_mayuscula(m.group(0), {"ve": "habla", "vete": "habla", "vaya": "hable", "vayan": "hablen",
+                                           "vamos": "hablemos", "ir": "hablar", "va": "habla", "fue": "habló"}
+                              [m.group(1).lower()] + " directamente")),
+    (r"\ben\s+la\s+cuerda\s+floja\b", "en riesgo"),
+    _verbal(HACER, r"leña\s+del\s+árbol\s+caído", ("atac", "ar"), " a alguien que ya estaba derrotado"),
+    _verbal(("sac", "ar"), r"los\s+trapitos\s+(?:sucios\s+)?al\s+sol", ("revel", "ar"), " los secretos vergonzosos"),
+    _verbal(("mord", "er"), r"la\s+lengua", ("call", "ar")),
+    (r"\bun\s+humor\s+de\s+perros\b", "un humor muy malo"),
+    _verbal(PONER, r"el\s+dedo\s+en\s+la\s+llaga", ("mencion", "ar"), " el tema más doloroso"),
+    (r"\b(me|te|se|nos)\s+(voy|vas|va|vamos|van|fui|fuiste|fue|fueron|iba|iban)\s+por\s+la\s+tangente\b",
+     lambda m: _con_mayuscula(m.group(0), {"voy": "evado", "vas": "evades", "va": "evade", "vamos": "evadimos",
+                                           "van": "evaden", "fui": "evadí", "fuiste": "evadiste", "fue": "evadió",
+                                           "fueron": "evadieron", "iba": "evadía", "iban": "evadían"}
+                              [m.group(2).lower()] + " el tema")),
+    (r"\bment(ar|ando|ó|aron|a|an|é|aste)\s+(?:la|su)\s+madre\b", r"insult\1"),
+    # el "tantito" suelto va al final de _AMPLIACION, después de "aguántame tantito"
+]
+
 # Primero las expresiones generales y la ampliación (frases largas y
 # específicas); las palabras sueltas nuevas al final, antes de "güey".
-_REGLAS_TEXTO = (_GENERALES + _AMPLIACION + _REGLAS_TEXTO[:-2]
+# Las de las pruebas del equipo van antes que todo: "dando el avión" con
+# auxiliar tiene que ganarle a la regla general de "dar el avión".
+_REGLAS_TEXTO = (_PRUEBAS_EQUIPO + _GENERALES + _AMPLIACION + _REGLAS_TEXTO[:-2]
                  + [_PALABRAS_NUEVAS, *_REGLAS_TEXTO[-2:]])
 
 
@@ -1042,6 +1176,58 @@ PRUEBAS = [
     ("Se sentó hasta atrás del salón.", None),
     ("Me pegó la pelota.", None),
     ("Rayé la pared sin querer.", None),
+    # pruebas del equipo (dic 2026): 31 frases del Excel y 10 frases difíciles
+    ("Hazme changuitos para que me den el trabajo.", "Deséame suerte para que me den el trabajo."),
+    ("Le hice changuitos.", "Le deseé suerte."),
+    ("¿Por qué me estás dando el avión?", "¿Por qué estás fingiendo escucharme?"),
+    ("Le están dando el avión.", "Están fingiendo escucharlo."),
+    ("Andas en las nubes, ni me escuchaste.", "Andas distraído, ni me escuchaste."),
+    ("Ya deja de estar en la baba y pon atención.", "Ya deja de estar distraído y pon atención."),
+    ("Mi hermano siempre anda chiflando en la loma.", "Mi hermano siempre anda distraído."),
+    ("Aguántame tantito en lo que me desocupo.", "Espérame un momento mientras termino lo que estoy haciendo."),
+    ("Dame tantito.", "Dame un poco."),
+    ("Hoy traigo la cabeza hecha bolas y no doy una con este proyecto.",
+     "Hoy estoy confundido y no hago nada bien con este proyecto."),
+    ("Hoy no doy pie con bola en el examen.", "Hoy no hago nada bien en el examen."),
+    ("El jefe ya nos trae entre ceja y ceja.", "El jefe ya desconfía de nosotros y nos vigila."),
+    ("Si nos vuelve a cachar en la movida, nos va a ir como en feria.",
+     "Si nos vuelve a descubrir haciendo algo indebido, nos va a ir muy mal."),
+    ("Quedó clarísima como el agua de charco.", "No quedó nada clara."),
+    ("Ibas a tirar la toalla a la primera de cambio.", "Ibas a abandonar a la primera dificultad."),
+    ("No habría puesto toda la carne en el asador.", "No habría arriesgado todo."),
+    ("Pero bueno, a lo hecho, pecho.", "Pero bueno, hay que aceptar las consecuencias de lo que ya pasó."),
+    ("Si el jefe ve este error, estoy frito.", "Si el jefe ve este error, estoy en un gran problema."),
+    ("Diste en el clavo.", "Acertaste."),
+    ("Salió con su domingo siete.", "Quedó embarazada sin estar casada."),
+    ("El guardia se hizo de la vista gorda.", "El guardia fingió no ver."),
+    ("Tenemos la sartén por el mango.", "Tenemos el control."),
+    ("Anda de capa caída.", "Anda desanimado."),
+    ("No te quedes con los brazos cruzados.", "No te quedes sin hacer nada."),
+    ("Mi compañera me echó tierra con la maestra.", "Mi compañera habló mal de mí con la maestra."),
+    ("Mi papá tiene mano izquierda con los clientes.", "Mi papá tiene mucha habilidad diplomática con los clientes."),
+    ("Ve al grano.", "Habla directamente."),
+    ("Mi puesto está en la cuerda floja.", "Mi puesto está en riesgo."),
+    ("Hicieron leña del árbol caído.", "Atacaron a alguien que ya estaba derrotado."),
+    ("Sacó los trapitos al sol.", "Reveló los secretos vergonzosos."),
+    ("Me mordí la lengua.", "Me callé."),
+    ("Trae un humor de perros.", "Trae un humor muy malo."),
+    ("Le puso el dedo en la llaga.", "Le mencionó el tema más doloroso."),
+    ("Se va por la tangente.", "Evade el tema."),
+    ("Te están mentando la madre.", "Te están insultando."),
+    ("Tengo unas ganas de cargar el pinche palo.", "Tengo unas ganas de ser abusivo."),
+    ("Le cargó el palo a su hermano.", "Abusó de su hermano."),
+    ("Les cargan la mano a los nuevos.", "Abusan de los nuevos."),
+    ("No me cargues la mano.", "No abuses de mí."),
+    ("Siempre carga el palo.", "Siempre es abusivo."),
+    # trampas de las pruebas del equipo
+    ("Cargó la caja hasta el coche.", None),
+    ("Cargaba un palo de escoba.", None),
+    ("El pescado está frito.", None),
+    ("Tiró la toalla al piso.", None),
+    ("No doy una respuesta sin pensar.", None),
+    ("Ve al mercado por tortillas.", None),
+    ("Tiene la mano izquierda lastimada.", None),
+    ("Clavó el clavo en la pared.", None),
 ]
 
 
