@@ -943,6 +943,11 @@ _PRUEBAS_EQUIPO: list[tuple[str, object]] = [
                                            "fueron": "evadieron", "iba": "evadía", "iban": "evadían"}
                               [m.group(2).lower()] + " el tema")),
     (r"\bment(ar|ando|ó|aron|a|an|é|aste)\s+(?:la|su)\s+madre\b", r"insult\1"),
+    # "ahí viene la choncha" = la maestra (lo dicen los niños en la escuela).
+    # "concha" solo junto a viene/llegó/ahí está: "una concha de mar" o el pan no.
+    (r"\bla\s+choncha\b", "la maestra"),
+    (r"\b(viene|vino|llega|llegó|ahí\s+está|ya\s+está|ya\s+viene)\s+la\s+concha\b", r"\1 la maestra"),
+    (r"\bcomo\s+gord[oa]\s+en\s+tobog[áa]n\b", "muy rápido"),
     # el "tantito" suelto va al final de _AMPLIACION, después de "aguántame tantito"
 ]
 
@@ -1219,7 +1224,12 @@ PRUEBAS = [
     ("Les cargan la mano a los nuevos.", "Abusan de los nuevos."),
     ("No me cargues la mano.", "No abuses de mí."),
     ("Siempre carga el palo.", "Siempre es abusivo."),
+    ("Ahí viene la choncha.", "Ahí viene la maestra."),
+    ("Allí viene la concha.", "Allí viene la maestra."),
+    ("Se fue como gorda en tobogán.", "Se fue muy rápido."),
     # trampas de las pruebas del equipo
+    ("Encontré una concha en la playa.", None),
+    ("Compré una concha de vainilla.", None),
     ("Cargó la caja hasta el coche.", None),
     ("Cargaba un palo de escoba.", None),
     ("El pescado está frito.", None),
